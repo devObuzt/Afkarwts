@@ -3135,6 +3135,43 @@ body.resizingCol {
   word-break: break-word;
 }
 
+/*
+ * شريط التسجيل — بيبيّن بدل ما يصير التسجيل بالخفاء.
+ *
+ * 🔑 **العدّاد إلزامي.** تسجيل بلا عدّاد ما بتعرفي إذا المايك شغّال
+ * ولا لأ، فالناس بتحكي لنص دقيقة على مايك محجوب.
+ */
+.crm .waRecording {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 13px;
+}
+
+.crm .waRecDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d94848;
+  animation: waRecPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes waRecPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+/* اللي بيفضّل بلا حركة ما بيشوف نبضة — بيضل النقطة حمرا ثابتة. */
+@media (prefers-reduced-motion: reduce) {
+  .crm .waRecDot {
+    animation: none;
+  }
+}
+
 .crm .waFilePicked {
   display: flex;
   align-items: center;

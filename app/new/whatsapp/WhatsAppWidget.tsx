@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recordClock, recordingMime, transcodeToMp3 } from "@/app/lib/voice-note";
 import { colourForLabel, inkOnLabel } from "@/app/lib/labels/colours";
 import { ConvertToMember } from "./ConvertToMember";
 import { ago, dialRegion, hueOf, initials, preview } from "../format";
@@ -267,6 +268,15 @@ export function WhatsAppWidget({
   const [eraseBusy, setEraseBusy] = useState(false);
   const [eraseError, setEraseError] = useState("");
 
+  // الرسالة الصوتية. المسجّل والمقاطع بـref مش بـstate: ما بينرسموا،
+  // و`onstop` بيقرا منهن بعد ما تنتهي الدورة اللي أوقفته.
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const cancelledRef = useRef(false);
+  const tickRef = useRef<number | null>(null);
+
   // The remembered widths, put back before the first paint of the pane.
   useEffect(() => {
     for (const name of ["pane", "paneClosed", "rail"] as const) {
@@ -390,6 +400,84 @@ export function WhatsAppWidget({
     await loadMessages(openId);
     await loadThreads();
   }
+
+  /**
+   * تسجيل رسالة صوتية.
+   *
+   * 🔑 **المقاطع بـref مش بـstate.** `onstop` بينفّذ بعد ما تخلص
+   * الدورة اللي كبست فيها «وقّفي» — فلو كانت المقاطع بـstate كان
+   * بيقرا لقطة قديمة وبيطلّع ملف ناقص أو فاضي.
+   *
+   * وبينحوّل لـMP3 قبل الإرسال: واتساب بيرفض حاويات المتصفّح،
+   * والتفصيل بـ`voice-note.ts`.
+   */
+  async function startRecording() {
+    const mime = recordingMime();
+    if (mime === null) {
+      setError("هاد المتصفّح ما بيسجّل صوت — أرفقي ملف صوتي بدلها.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      cancelledRef.current = false;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) {
+          chunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        // ⚠️ المايك لازم ينسكّر بأي حال — وإلا بيضل مؤشّر التسجيل
+        // شغّال بالمتصفّح بعد ما تخلص الرسالة.
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        if (tickRef.current) {
+          window.clearInterval(tickRef.current);
+          tickRef.current = null;
+        }
+        if (cancelledRef.current) {
+          return;
+        }
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        void (async () => {
+          try {
+            // بتنحطّ كملف جاهز، فبتمرق من نفس مسار الإرسال تبع المرفقات
+            // — وبتقدري تسمعيها وتشيليها قبل ما تبعتيها.
+            setFile(await transcodeToMp3(blob));
+          } catch {
+            setError("ما قدرنا نجهّز التسجيل — جرّبي كمان مرة.");
+          }
+        })();
+      };
+
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecordSeconds(0);
+      setRecording(true);
+      tickRef.current = window.setInterval(() => setRecordSeconds((seconds) => seconds + 1), 1000);
+    } catch {
+      setError("المايك محجوب — اسمحي إله بالمتصفّح وجرّبي كمان مرة.");
+    }
+  }
+
+  function stopRecording(cancel: boolean) {
+    cancelledRef.current = cancel;
+    recorderRef.current?.stop();
+  }
+
+  // الودجت بتنسكّر وهي بتسجّل: المايك لازم ينسكّر معها.
+  useEffect(
+    () => () => {
+      recorderRef.current?.stream?.getTracks().forEach((track) => track.stop());
+      if (tickRef.current) {
+        window.clearInterval(tickRef.current);
+      }
+    },
+    []
+  );
 
   /**
    * Outside the 24-hour window only an approved template reaches her —
@@ -839,7 +927,13 @@ export function WhatsAppWidget({
             <div className="waCompose">
               {file ? (
                 <div className="waFilePicked">
-                  📎 {file.name}
+                  {/* الصوتية بتنسمع قبل ما تنبعت — تسجيل ما حدا سمعه
+                      بينبعت وفيه ضجّة أو نصّه ناقص وما بينرجع عنه. */}
+                  {file.type.startsWith("audio/") ? (
+                    <audio className="waAudio" controls preload="metadata" src={URL.createObjectURL(file)} />
+                  ) : (
+                    <>📎 {file.name}</>
+                  )}
                   <button className="crmBtn" onClick={() => setFile(null)} type="button">
                     شيلي
                   </button>
@@ -863,6 +957,20 @@ export function WhatsAppWidget({
                 </p>
               )}
 
+              {recording ? (
+                <div className="waRecording">
+                  <span className="waRecDot" />
+                  <strong>{recordClock(recordSeconds)}</strong>
+                  <span className="grow">عم بنسجّل…</span>
+                  <button className="crmBtn" onClick={() => stopRecording(true)} type="button">
+                    إلغاء
+                  </button>
+                  <button className="crmBtn primary" onClick={() => stopRecording(false)} type="button">
+                    تمّت
+                  </button>
+                </div>
+              ) : null}
+
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 {open.windowOpen ? (
                   <label className="crmBtn" style={{ cursor: "pointer" }} title="أرفقي ملف">
@@ -873,6 +981,12 @@ export function WhatsAppWidget({
                       type="file"
                     />
                   </label>
+                ) : null}
+
+                {open.windowOpen && !recording && !file ? (
+                  <button className="crmBtn" onClick={() => void startRecording()} title="رسالة صوتية" type="button">
+                    🎤
+                  </button>
                 ) : null}
 
                 <button className="crmBtn" disabled={sending} onClick={() => void openTemplates()} type="button">

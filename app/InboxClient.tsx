@@ -2,48 +2,8 @@
 
 import { parseImportRows, type ImportRow } from "@/app/lib/import-rows";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Mp3Encoder } from "@breezystack/lamejs";
+import { transcodeToMp3 } from "@/app/lib/voice-note";
 import { setupNativePush } from "./lib/native-push";
-
-// WhatsApp rejects browser MediaRecorder containers (fragmented MP4/WebM),
-// so recordings are transcoded to plain MP3 before sending.
-async function transcodeToMp3(blob: Blob): Promise<File> {
-  const arrayBuffer = await blob.arrayBuffer();
-  const AudioContextCtor =
-    window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const audioContext = new AudioContextCtor();
-  const decoded = await audioContext.decodeAudioData(arrayBuffer);
-  void audioContext.close();
-
-  const first = decoded.getChannelData(0);
-  let mono = first;
-  if (decoded.numberOfChannels > 1) {
-    const second = decoded.getChannelData(1);
-    mono = new Float32Array(first.length);
-    for (let i = 0; i < first.length; i += 1) {
-      mono[i] = (first[i] + second[i]) / 2;
-    }
-  }
-
-  const samples = new Int16Array(mono.length);
-  for (let i = 0; i < mono.length; i += 1) {
-    const s = Math.max(-1, Math.min(1, mono[i]));
-    samples[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-  }
-
-  const encoder = new Mp3Encoder(1, decoded.sampleRate, 96);
-  const chunks: Uint8Array[] = [];
-  const blockSize = 1152;
-  for (let i = 0; i < samples.length; i += blockSize) {
-    const encoded = encoder.encodeBuffer(samples.subarray(i, i + blockSize));
-    if (encoded.length) chunks.push(new Uint8Array(encoded));
-  }
-  const tail = encoder.flush();
-  if (tail.length) chunks.push(new Uint8Array(tail));
-
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  return new File(chunks as BlobPart[], `voice-${stamp}.mp3`, { type: "audio/mpeg" });
-}
 
 const maxMediaBytes = 64 * 1024 * 1024;
 const maxMediaLabel = "64 MB";
