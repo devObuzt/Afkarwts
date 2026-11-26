@@ -713,13 +713,13 @@ export function InboxClient() {
           <button onClick={() => setModal("campaigns")} type="button">
             <Icon path={icons.calendar} size={15} /> Campaigns
           </button>
-          <a className="toolbarLink" href="/journeys">
+          <a className="toolbarLink" href="/old/journeys">
             <Icon path={icons.calendar} size={15} /> Journeys
           </a>
-          <a className="toolbarLink" href="/templates">
+          <a className="toolbarLink" href="/old/templates">
             <Icon path={icons.tag} size={15} /> Templates
           </a>
-          <a className="toolbarLink" href="/leads">
+          <a className="toolbarLink" href="/old/leads">
             <Icon path={icons.upload} size={15} /> Leads
           </a>
         </div>
