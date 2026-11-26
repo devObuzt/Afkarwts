@@ -32,7 +32,20 @@ type Message = {
   mediaFilename?: string | null;
 };
 
-type Template = { name: string; language: string; status: string; bodyText: string; paramCount: number };
+type Template = {
+  name: string;
+  language: string;
+  status: string;
+  bodyText: string;
+  paramCount: number;
+  /**
+   * أرقام أزرار الرابط المتغيّرة (غير زر الهسرة). قالب فيه واحد منهن
+   * **ما بينبعت بلا قيمة** — ميتا بترفض الرسالة كلها.
+   */
+  urlButtonIndexes?: number[];
+};
+
+type CleanPath = { groupId: number; name: string; startDate: string; formToken: string | null };
 
 /**
  * Dragging the edge of a pane, the way a column is widened in Excel.
@@ -262,6 +275,9 @@ export function WhatsAppWidget({
   }, []);
   const [file, setFile] = useState<File | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
+  /** القالب اللي مستني قيمة لزر رابطه — وما بينبعت قبلها. */
+  const [needsLink, setNeedsLink] = useState<Template | null>(null);
+  const [cleanPaths, setCleanPaths] = useState<CleanPath[]>([]);
   const [picking, setPicking] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -379,8 +395,18 @@ export function WhatsAppWidget({
    * Outside the 24-hour window only an approved template reaches her —
    * free text is accepted by Meta and then dropped, with no error.
    */
-  async function sendTemplate(template: Template) {
+  async function sendTemplate(template: Template, urlButtonParams: string[] = []) {
     if (!openId) {
+      return;
+    }
+
+    // 🔑 الوقفة قبل الإرسال، مش بعد ما ترفض ميتا. القالب اللي فيه زر
+    // رابط متغيّر بدّه قيمة، وبلاها الرد بيرجع «بارامتر ناقص» وما
+    // بيذكر الأزرار — فاللي بيقرا الخطأ بيدوّر ببارامترات النص.
+    const needed = template.urlButtonIndexes?.length ?? 0;
+    if (needed && urlButtonParams.length !== needed) {
+      setNeedsLink(template);
+      await loadCleanPaths();
       return;
     }
     setSending(true);
@@ -393,18 +419,34 @@ export function WhatsAppWidget({
         templateName: template.name,
         templateLanguage: template.language,
         bodyParams: Array.from({ length: template.paramCount }, (_, at) => (at === 0 ? "{{name}}" : "")),
-        bodyPreview: template.bodyText
+        bodyPreview: template.bodyText,
+        urlButtonParams
       })
     });
     const payload = await response.json().catch(() => ({}));
     setSending(false);
     setPicking(false);
+    setNeedsLink(null);
     if (!response.ok) {
       setError(payload.error ?? "ما زبط إرسال القالب.");
       return;
     }
     await loadMessages(openId);
     await loadThreads();
+  }
+
+  async function loadCleanPaths() {
+    if (cleanPaths.length) {
+      return;
+    }
+    const response = await fetch("/api/paths/clean");
+    if (!response.ok) {
+      return;
+    }
+    const payload = (await response.json().catch(() => ({}))) as {
+      paths?: Array<{ groupId: number; name: string; startDate: string; formToken: string | null }>;
+    };
+    setCleanPaths(payload.paths ?? []);
   }
 
   async function openTemplates() {
@@ -738,7 +780,42 @@ export function WhatsAppWidget({
                   إلغاء
                 </button>
               </div>
-              {templates.length ? (
+              {needsLink ? (
+                /*
+                 * القالب بدّه رابط استمارة.
+                 *
+                 * 🔑 **بتنختار الدفعة، مش بينلزق توكن.** التوكن سلسلة
+                 * عشوائية ما إلها معنى للي بيبعت، واللزق الغلط بيبعت
+                 * المنتسبة لاستمارة دفعة تانية — وما في إشي بالرسالة
+                 * بيبيّن الفرق.
+                 */
+                <>
+                  <p className="crmRowDetail" style={{ marginTop: 0 }}>
+                    «{needsLink.name}» بدّه رابط استمارة. أي دفعة؟
+                  </p>
+                  {cleanPaths.filter((path) => path.formToken).length ? (
+                    cleanPaths
+                      .filter((path) => path.formToken)
+                      .map((path) => (
+                        <button
+                          className="waTemplate"
+                          disabled={sending}
+                          key={path.groupId}
+                          onClick={() => void sendTemplate(needsLink, [path.formToken as string])}
+                          type="button"
+                        >
+                          <strong>{path.name}</strong>
+                          <span>بتبلش الأحد {path.startDate}</span>
+                        </button>
+                      ))
+                  ) : (
+                    <p className="crmEmpty">ما في دفعة كلين مفتوحة إلها استمارة.</p>
+                  )}
+                  <button className="crmBtn" onClick={() => setNeedsLink(null)} type="button">
+                    رجوع للقوالب
+                  </button>
+                </>
+              ) : templates.length ? (
                 templates.map((template) => (
                   <button
                     className="waTemplate"
@@ -749,6 +826,7 @@ export function WhatsAppWidget({
                   >
                     <strong>{template.name}</strong>
                     <span>{template.bodyText.slice(0, 90)}</span>
+                    {template.urlButtonIndexes?.length ? <span>↪ بدّه رابط استمارة</span> : null}
                   </button>
                 ))
               ) : (

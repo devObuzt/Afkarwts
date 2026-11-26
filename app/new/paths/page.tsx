@@ -4,6 +4,7 @@ import { getGroup } from "@/app/lib/db";
 import { listJourneys, getTemplate, listTemplates } from "@/app/lib/journeys/store";
 import { listGroups } from "@/app/lib/db";
 import { RunControls } from "./RunControls";
+import { OpenCleanPath } from "./OpenCleanPath";
 import { StartJourney } from "./StartJourney";
 import { listForms, listSubmissions } from "@/app/lib/forms/store";
 import { day } from "../format";
@@ -78,7 +79,10 @@ export default async function CohortsPage() {
           <h2>المسارات قيد التشغيل</h2>
         </header>
 
-        <div className="crmPad">
+        <div className="crmPad" style={{ display: "grid", gap: 12 }}>
+          {/* الطريق الأقصر: دفعة كلين بكبسة. و«شغّلي مسار على مجموعة»
+              تحتها لأي إشي تاني. */}
+          <OpenCleanPath />
           <StartJourney
             groups={listGroups().map((group) => ({ id: group.id, name: group.name, memberCount: group.memberCount }))}
             paths={listTemplates().map((template) => ({ id: template.id, name: template.name }))}

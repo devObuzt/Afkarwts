@@ -119,6 +119,24 @@ export function migrateJourneyTables(db: DatabaseSync) {
       FOREIGN KEY (group_id) REFERENCES template_groups(id) ON DELETE CASCADE
     );
 
+    /*
+     * رابط استمارة الدفعة اللي انبعت لمنتسبة — مرة وحدة ولا مرة.
+     *
+     * 🔑 **صفّ لكل انضمام، مش علامة على المنتسبة.** نفس الإنسان بيقدر
+     * يدخل دفعتين كلين بسنة، وكل دفعة إلها استمارتها. والمفتاح على
+     * enrollment_id عشان الإرسال ما بيتكرّر ولا بيُنسى، ولو انحذفت
+     * الدفعة بينحذف معها.
+     */
+    CREATE TABLE IF NOT EXISTS journey_form_sends (
+      enrollment_id INTEGER PRIMARY KEY,
+      form_id INTEGER NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('sent', 'failed')),
+      message_id INTEGER,
+      error TEXT,
+      attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (enrollment_id) REFERENCES journey_enrollments(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_journey_sends_enrollment ON journey_sends(enrollment_id);
     CREATE INDEX IF NOT EXISTS idx_enrollments_journey_state ON journey_enrollments(journey_id, state);
     CREATE INDEX IF NOT EXISTS idx_followups_state ON followups(kind, state);
@@ -137,4 +155,38 @@ export function migrateJourneyTables(db: DatabaseSync) {
   // لحاله — ولو كان الافتراضي 0 كانت القاعدة بتعتمد على إنّ حدا يتذكّر.
   addColumnIfMissing(db, "template_aliases", "opt_out_line", "INTEGER NOT NULL DEFAULT 1");
   addColumnIfMissing(db, "followups", "step_id", "INTEGER");
+
+  /*
+   * أي تمبلت هو «مسار كلين» — عشان زر «افتحي مسار كلين» ما يحتاج رقم
+   * مكتوب بالكود.
+   *
+   * 🔑 **الدور بينحفظ، مش بينتخمّن من الاسم.** عندنا ستة تمبلتات
+   * أسماؤها فيها «clean» («Testing Clean» · «clean Path» · «مسار كلين
+   * - الرسائل» …)، فمطابقة الاسم بتوقع على المؤرشف أو التجريبي.
+   */
+  addColumnIfMissing(db, "journey_templates", "role", "TEXT NOT NULL DEFAULT ''");
+
+  /*
+   * دفعة كلين انفتحت بالزر: `kind = 'clean'` + استمارتها.
+   *
+   * 🔑 **النوع هو اللي بيحدّد مين بياخد رابط الاستمارة أوتوماتيكياً.**
+   * بلاه، أي إضافة لمجموعة مسار قديم (كلين 15.11 — 142 منتسبة عبّوا
+   * استمارتهن خلص) كانت بتبعتلهن رابط من جديد.
+   */
+  addColumnIfMissing(db, "journeys", "kind", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "journeys", "form_id", "INTEGER");
+
+  // أول تشغيل: التمبلت اللي آخر دفعة اشتغلت عليه هو مسار كلين. بينصير
+  // مرة وحدة — إذا في دور محفوظ خلص، قرار حدا، وما منلمسه.
+  const hasRole = (
+    db.prepare("SELECT COUNT(*) AS n FROM journey_templates WHERE role <> ''").get() as { n: number }
+  ).n;
+  if (!hasRole) {
+    const latest = db
+      .prepare("SELECT template_id FROM journeys ORDER BY id DESC LIMIT 1")
+      .get() as { template_id: number } | undefined;
+    if (latest) {
+      db.prepare("UPDATE journey_templates SET role = 'clean' WHERE id = ?").run(latest.template_id);
+    }
+  }
 }

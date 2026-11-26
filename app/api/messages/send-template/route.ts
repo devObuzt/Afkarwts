@@ -18,6 +18,16 @@ export async function POST(request: Request) {
       templateLanguage?: string;
       bodyParams?: string[];
       bodyPreview?: string;
+      /**
+       * قيم أزرار الرابط المتغيّرة — زي توكن استمارة الدفعة.
+       *
+       * 🔴 **بلاها ميتا بترفض الرسالة كلها** برسالة «بارامتر ناقص»
+       * (#132000) ما بتذكر الأزرار أبداً، فاللي بيقرا الخطأ بيدوّر
+       * ببارامترات النص. `clean_form_link` أول قالب عنا فيه زر رابط
+       * متغيّر غير زر الهسرة — وهو اللي كشف إنّ هاد المسار ما كان
+       * يبعتهن.
+       */
+      urlButtonParams?: string[];
     };
     const memberId = Number(body.memberId);
 
@@ -47,7 +57,8 @@ export async function POST(request: Request) {
       const result = await sendWhatsAppTemplate(member, {
         name: body.templateName,
         language: body.templateLanguage,
-        bodyParams
+        bodyParams,
+        urlButtonParams: (body.urlButtonParams ?? []).map((param) => String(param))
       });
       const message = updateMessageStatus(pending.id, {
         status: "accepted",

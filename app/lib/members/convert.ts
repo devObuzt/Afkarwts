@@ -29,6 +29,14 @@ export type ConvertInput = {
   /** المنتجات المختارة — بتنحفظ كملصقات. */
   products: string[];
   /**
+   * دفعة كلين اللي انضمّت إلها — مجموعة الدفعة، مش رقم المسار.
+   *
+   * `null` = بلا دفعة الآن، وهاد قرار صالح: ممكن تكون دفعتها لسّه ما
+   * انفتحت. الانضمام للمجموعة هو كل اللي بيلزم — المسار بياخدها
+   * لحاله بأول tick وبيبعتلها الاستمارة.
+   */
+  cleanGroupId?: number | null;
+  /**
    * هل بيقدر يربط دفعة أصلاً. الدفاتر دخل أفكار — المدرّبة بتحوّل، بس
    * ما بتمسّ مورنينج. بيتقرّر بالمسار من `income.view`، مش من الطلب.
    */
@@ -36,7 +44,7 @@ export type ConvertInput = {
 };
 
 export type ConvertResult =
-  | { ok: true; member: Member; labels: string[]; linkedPayment: boolean }
+  | { ok: true; member: Member; labels: string[]; linkedPayment: boolean; cleanPath: string | null }
   | { ok: false; error: string };
 
 export function convertToMember(input: ConvertInput, byUserId: number): ConvertResult {
@@ -92,6 +100,17 @@ export function convertToMember(input: ConvertInput, byUserId: number): ConvertR
       addLabel(input.memberId, label.id, true);
     }
 
+    // الانضمام لدفعة كلين — بنفس الترانزكشن.
+    //
+    // 🔑 **`OR IGNORE` لأنها ممكن تكون بالمجموعة خلص** (انضافت بالإيد
+    // قبل التحويل)، وهاد مش خطأ بيلغي التحويل.
+    if (input.cleanGroupId) {
+      db.prepare("INSERT OR IGNORE INTO member_groups (member_id, group_id) VALUES (?, ?)").run(
+        input.memberId,
+        input.cleanGroupId
+      );
+    }
+
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -101,5 +120,9 @@ export function convertToMember(input: ConvertInput, byUserId: number): ConvertR
   // الربط برّا الترانزكشن: فشله ما بيستاهل يلغي التحويل كله — الدفعة
   // بتنربط بعدين، والمنتسب صار منتسب.
   void byUserId;
-  return { ok: true, member: getMember(input.memberId)!, labels: products, linkedPayment };
+  const cleanPath = input.cleanGroupId
+    ? ((db.prepare("SELECT name FROM groups WHERE id = ?").get(input.cleanGroupId) as { name: string } | undefined)
+        ?.name ?? null)
+    : null;
+  return { ok: true, member: getMember(input.memberId)!, labels: products, linkedPayment, cleanPath };
 }

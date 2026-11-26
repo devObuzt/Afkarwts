@@ -107,6 +107,15 @@ export type TemplateSendOptions = {
   bodyParams?: string[];
   /** Overrides the stored header image; normally left out. */
   headerImageUrl?: string | null;
+  /**
+   * قيم أزرار الرابط المتغيّرة اللي مش زر الهسرة، بترتيبها
+   * بـ`urlButtonIndexes`. زر الهسرة بينحطّ لحاله وما بيدخل هون.
+   *
+   * 🔴 والعدد لازم يطابق: قيمة ناقصة = ميتا بترفض الرسالة كلها
+   * (#132000) برسالة ما بتذكر الأزرار. فالمرسِل بيفشل هون برسالة
+   * مفهومة بدل ما يطلع الطلب ويرجع خطأ بيوجّه لمكان غلط.
+   */
+  urlButtonParams?: string[];
 };
 
 /** Placeholder the UI writes into a template value to mean "this contact's name". */
@@ -249,6 +258,27 @@ export async function sendWhatsAppTemplate(member: Member, options: TemplateSend
     });
   }
 
+  // أزرار الرابط المتغيّرة اللي بتيجي من اللي بيبعت — زي توكن استمارة
+  // الدفعة. لازم تنبعت بترتيب ميتا لأزرارها، مش بترتيب وصولها هون.
+  const urlParams = options.urlButtonParams ?? [];
+  if (urlParams.length) {
+    const indexes = match?.urlButtonIndexes ?? [];
+    if (indexes.length !== urlParams.length) {
+      throw new Error(
+        `القالب «${templateName}» فيه ${indexes.length} زر رابط متغيّر، وانبعتله ${urlParams.length} قيمة. ` +
+          "ميتا بترفض الرسالة كلها لو العدد ما طابق."
+      );
+    }
+    indexes.forEach((index, at) => {
+      components.push({
+        type: "button",
+        sub_type: "url",
+        index: String(index),
+        parameters: [{ type: "text", text: urlParams[at] }]
+      });
+    });
+  }
+
   if (components.length) {
     template.components = components;
   }
@@ -381,6 +411,14 @@ export type WhatsAppTemplate = {
    * ما عرف يحطّ التوكن.
    */
   optOutButtonIndex: number | null;
+  /**
+   * أزرار الرابط المتغيّرة **اللي مش زر الهسرة** — بأرقامها عند ميتا.
+   *
+   * زي زر الهسرة، كل واحد منهن بدّه قيمة وقت الإرسال وبلاها ميتا
+   * بترفض الرسالة كلها (#132000). الفرق إنّ الهسرة بتنحطّ لحالها
+   * بالمرسِل، وهاي بتيجي من اللي بيبعت — زي توكن استمارة الدفعة.
+   */
+  urlButtonIndexes: number[];
 };
 
 type TemplateButton = {
@@ -476,7 +514,14 @@ export async function listWhatsAppTemplates(
       headerText: header?.format === "TEXT" ? header.text ?? null : null,
       paramCount: countBodyParams(bodyText),
       hasMediaHeader: Boolean(header && header.format && header.format !== "TEXT"),
-      optOutButtonIndex: optOutIndex >= 0 ? optOutIndex : null
+      optOutButtonIndex: optOutIndex >= 0 ? optOutIndex : null,
+      urlButtonIndexes: buttons
+        .map((button, index) => ({ button, index }))
+        .filter(
+          ({ button, index }) =>
+            index !== optOutIndex && button.type === "URL" && (button.url ?? "").includes("{{")
+        )
+        .map(({ index }) => index)
     });
   }
 

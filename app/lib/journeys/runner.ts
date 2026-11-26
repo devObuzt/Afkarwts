@@ -4,6 +4,7 @@ import { sendTelegramMessage } from "../telegram";
 import { fillNameInText, fillNameToken, renderTemplateBody, sendWhatsAppTemplate, sendWhatsAppText } from "../whatsapp";
 import { planTick } from "./engine";
 import { closeStopTaskAfterReply, drainSmsQueue, openFollowupsForStop, queueStepSms } from "./followups";
+import { sendOwedFormLinks } from "./form-link";
 import { formatTickReport, journeyLabel } from "./report";
 import {
   claimSend,
@@ -75,6 +76,10 @@ export type TickTotals = {
   smsSent: number;
   smsFailed: number;
   smsHeld: number;
+  /** روابط استمارة الدفعة: انبعتت · فشلت · مستحقة وبتنتظر اعتماد القالب. */
+  formLinksSent: number;
+  formLinksFailed: number;
+  formLinksWaiting: number;
 };
 
 export async function runDueJourneys(now = new Date()) {
@@ -86,7 +91,10 @@ export async function runDueJourneys(now = new Date()) {
     missed: 0,
     smsSent: 0,
     smsFailed: 0,
-    smsHeld: 0
+    smsHeld: 0,
+    formLinksSent: 0,
+    formLinksFailed: 0,
+    formLinksWaiting: 0
   };
 
   if (globalForRunner.__afkarJourneyRunning) {
@@ -117,6 +125,21 @@ export async function runDueJourneys(now = new Date()) {
         }
       }
       releaseNextCatchUp(now);
+
+      // رابط استمارة الدفعة لكل اللي انضمّوا ولمّا بعد ياخدوه.
+      //
+      // 🔑 **قبل خطوات المسار، وبلا ما يوقّفهن لو فشل.** المنتسبة لازم
+      // تعبّي استمارتها قبل ما يبلش الأسبوع، ولو ما انبعت الرابط
+      // (قالب بينتظر اعتماد، رقم غلط) هاد ما بيعني إنّ رسائل برنامجها
+      // توقف — بتنكتب وبيشوفها حدا.
+      try {
+        const links = await sendOwedFormLinks(journey.id);
+        totals.formLinksSent += links.sent;
+        totals.formLinksFailed += links.failed;
+        totals.formLinksWaiting += links.waiting;
+      } catch (error) {
+        console.error(`Form links for journey ${journey.id} failed:`, error);
+      }
 
       const smsText = getTemplate(journey.templateId)?.smsText ?? "";
       const round = { sent: 0, sentText: 0, sentTemplate: 0, failed: 0, deferred: 0, stopped: 0, smsFallback: 0 };

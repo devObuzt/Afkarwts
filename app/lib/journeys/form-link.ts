@@ -1,0 +1,180 @@
+import { createMessage, getDb, getMember, updateMessageStatus } from "../db";
+import { getForm } from "../forms/store";
+import { listWhatsAppTemplates, renderTemplateBody, sendWhatsAppTemplate } from "../whatsapp";
+import { startFromAnchor } from "./clean-path";
+
+/**
+ * رابط استمارة الدفعة بينبعت للمنتسبة لما تنضم.
+ *
+ * منتسبة انضمّت لدفعة كلين بدها تعبّي الاستمارة قبل ما يبلش الأسبوع —
+ * معلوماتها الصحية وعنوانها لتوصيل العصائر. كان حدا يبعت الرابط
+ * بالإيد لكل وحدة؛ أسا بينبعت لحاله مرة وحدة لكل انضمام.
+ *
+ * 🔴 **برا نافذة الـ24 ساعة النص الحر بيضيع بصمت** — ميتا بتقبل الطلب
+ * وبترجّع `wamid` وبعدين بترمي الرسالة. فالرابط بيروح بقالب معتمد
+ * وبس: `clean_form_link`.
+ *
+ * 🔑 **والقالب لازم يكون APPROVED وقت الإرسال، مش وقت ما كتبنا الكود.**
+ * قالب PENDING بيرجّع خطأ لكل إرسالة — ولو عدّينا الفشل كـ«انبعتت»
+ * بتضيع المنتسبة بلا استمارة وبلا أثر. فالحارس: ما في قالب معتمد = ما
+ * بنحاول ولا بنكتب صفّ، والانضمام بيضل مستحق فيُبعت لما يُعتمد.
+ */
+
+export const FORM_LINK_TEMPLATE = "clean_form_link";
+export const FORM_LINK_LANGUAGE = "ar";
+
+function base() {
+  return (process.env.PUBLIC_BASE_URL || "https://www.afkarheartbeat.com").replace(/\/+$/, "");
+}
+
+export function formLink(token: string) {
+  return `${base()}/f/${token}`;
+}
+
+/** «13.12» — زي ما بتنقرا بالرسالة. */
+export function startLabel(startDate: string) {
+  const [, month, day] = startDate.split("-");
+  return `${Number(day)}.${Number(month)}`;
+}
+
+export type OwedFormLink = {
+  enrollmentId: number;
+  memberId: number;
+  formId: number;
+  token: string;
+  startDate: string;
+};
+
+/**
+ * مين مستحق رابط استمارة ولمّا بعد ياخده.
+ *
+ * بس دفعات `kind = 'clean'` — المسارات القديمة (كلين 15.11 و142
+ * منتسبة عبّوا استمارتهن خلص) ما بتنلمس أبداً.
+ */
+export function owedFormLinks(journeyId: number): OwedFormLink[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT e.id AS enrollmentId, e.member_id AS memberId, j.form_id AS formId,
+              f.token, j.anchor_date AS anchorDate
+         FROM journey_enrollments e
+         JOIN journeys j ON j.id = e.journey_id
+         JOIN forms f ON f.id = j.form_id
+    LEFT JOIN journey_form_sends s ON s.enrollment_id = e.id
+        WHERE e.journey_id = ?
+          AND j.kind = 'clean'
+          AND e.state = 'active'
+          AND s.enrollment_id IS NULL
+        ORDER BY e.id`
+    )
+    .all(journeyId) as Array<{
+    enrollmentId: number;
+    memberId: number;
+    formId: number;
+    token: string;
+    anchorDate: string;
+  }>;
+
+  return rows.map((row) => ({
+    enrollmentId: row.enrollmentId,
+    memberId: row.memberId,
+    formId: row.formId,
+    token: row.token,
+    startDate: startFromAnchor(row.anchorDate)
+  }));
+}
+
+function record(input: { enrollmentId: number; formId: number; state: "sent" | "failed"; messageId?: number | null; error?: string | null }) {
+  getDb()
+    .prepare(
+      `INSERT INTO journey_form_sends (enrollment_id, form_id, state, message_id, error)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (enrollment_id) DO UPDATE SET
+         state = excluded.state, message_id = excluded.message_id, error = excluded.error,
+         attempted_at = CURRENT_TIMESTAMP`
+    )
+    .run(input.enrollmentId, input.formId, input.state, input.messageId ?? null, input.error ?? null);
+}
+
+/** هل القالب معتمد عند ميتا الآن. `null` لما اللائحة ما وصلت. */
+export async function formTemplateApproved() {
+  try {
+    const templates = await listWhatsAppTemplates({ includeUnapproved: true });
+    const match = templates.find((item) => item.name === FORM_LINK_TEMPLATE);
+    return match ? match.status === "APPROVED" : false;
+  } catch {
+    // اللائحة بتيجي على الشبكة. «ما بنعرف» معناها ما بنبعت — مش
+    // بنفترض إنه معتمد.
+    return null;
+  }
+}
+
+/**
+ * بتبعت الروابط المستحقة لدفعة.
+ *
+ * الفشل **ما بيوقّف المسار**: المنتسبة بتضل بدفعتها وبتاخد رسائل
+ * الأسبوع، والفشل بينكتب عشان حدا يشوفه ويبعت الرابط بالإيد. مسار
+ * `journey_sends` بيوقّف الانضمام عند الفشل — وهاد صح لرسالة برنامج،
+ * وغلط لرابط استمارة.
+ */
+export async function sendOwedFormLinks(journeyId: number) {
+  const owed = owedFormLinks(journeyId);
+  if (!owed.length) {
+    return { sent: 0, failed: 0, waiting: 0 };
+  }
+
+  const approved = await formTemplateApproved();
+  if (approved !== true) {
+    // مستحق وبينتظر — بلا صفّ، فبينبعت لحاله لما القالب يُعتمد.
+    return { sent: 0, failed: 0, waiting: owed.length };
+  }
+
+  // بتنجاب مرة وحدة لكل دفعة، مش لكل منتسبة: لائحة القوالب طلب شبكة.
+  const shapes = await listWhatsAppTemplates().catch(() => []);
+
+  let sent = 0;
+  let failed = 0;
+
+  for (const item of owed) {
+    const member = getMember(item.memberId);
+    const form = getForm(item.formId);
+    if (!member || !form) {
+      record({ enrollmentId: item.enrollmentId, formId: item.formId, state: "failed", error: "المنتسبة أو الاستمارة مش موجودة." });
+      failed += 1;
+      continue;
+    }
+
+    const bodyParams = [startLabel(item.startDate)];
+
+    // النسخة المحفوظة بتتعبّى زي ما استلمتها المنتسبة، وبينضاف الرابط
+    // تحتها: المحادثة لازم تعرض اللي انبعت فعلاً مش قالب خام — والرابط
+    // جوّا زر عند ميتا، فبلا هاد السطر ما بيبيّن بالمحادثة أبداً.
+    const shape = shapes.find((entry) => entry.name === FORM_LINK_TEMPLATE);
+    const body = `${renderTemplateBody(shape?.bodyText ?? "", bodyParams)}\n${formLink(form.token)}`.trim();
+    const message = createMessage({
+      memberId: member.id,
+      direction: "outgoing",
+      body,
+      status: "pending",
+      sendKey: FORM_LINK_TEMPLATE
+    });
+
+    try {
+      const result = await sendWhatsAppTemplate(member, {
+        name: FORM_LINK_TEMPLATE,
+        language: FORM_LINK_LANGUAGE,
+        bodyParams,
+        urlButtonParams: [item.token]
+      });
+      updateMessageStatus(message.id, { status: "accepted", whatsappMessageId: result.messageId });
+      record({ enrollmentId: item.enrollmentId, formId: item.formId, state: "sent", messageId: message.id });
+      sent += 1;
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      updateMessageStatus(message.id, { status: "failed", error: text });
+      record({ enrollmentId: item.enrollmentId, formId: item.formId, state: "failed", messageId: message.id, error: text });
+      failed += 1;
+    }
+  }
+
+  return { sent, failed, waiting: 0 };
+}

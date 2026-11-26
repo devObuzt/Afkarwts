@@ -7,8 +7,17 @@ import { hebrewNameFor } from "@/app/lib/forms/hebrew-name";
 import { paymentCandidates } from "@/app/lib/members/payment-match";
 import { convertToMember } from "@/app/lib/members/convert";
 import { PRODUCTS } from "@/app/lib/members/products";
+import { listOpenCleanPaths } from "@/app/lib/journeys/clean-path";
 
 export const runtime = "nodejs";
+
+/** مجموعة الدفعة إذا كانت فعلاً دفعة كلين مفتوحة، وإلا `null`. */
+function cleanGroupFor(groupId: number | null | undefined) {
+  if (!groupId) {
+    return null;
+  }
+  return listOpenCleanPaths().some((path) => path.groupId === Number(groupId)) ? Number(groupId) : null;
+}
 
 /** كل اللي بيلزم البوب-أب: الاسم المقترح، احتمالات الدفع، والمنتجات. */
 export async function GET(request: Request) {
@@ -38,7 +47,10 @@ export async function GET(request: Request) {
       hebrewName: member.hebrewName || hebrewNameFor(member.name)
     },
     payments: maySeeIncome ? paymentCandidates(member) : [],
-    products: PRODUCTS
+    products: PRODUCTS,
+    // دفعات كلين المفتوحة — البوب-أب بيعرضهن لما تنختار خدمة فيها
+    // أسبوع كلين، فما بدّه طلب تاني بنص المسار.
+    cleanPaths: listOpenCleanPaths()
   });
 }
 
@@ -56,6 +68,8 @@ export async function POST(request: Request) {
     method?: number | null;
     paymentId?: number | null;
     products?: string[];
+    /** مجموعة دفعة كلين اللي انختارت — أو لا شيء. */
+    cleanGroupId?: number | null;
   };
 
   const result = convertToMember(
@@ -67,6 +81,10 @@ export async function POST(request: Request) {
       method: body.method ?? null,
       paymentId: body.paymentId ?? null,
       products: Array.isArray(body.products) ? body.products : [],
+      // 🔒 الدفعة لازم تكون **مفتوحة وتبع كلين** — بينفحص هون مش
+      // بالشاشة. مجموعة أي مسار تاني، أو دفعة خلصت، كانت بتدخل
+      // المنتسبة لمكان ما حدا بيبعت منه ولا بيقرا استمارته.
+      cleanGroupId: cleanGroupFor(body.cleanGroupId),
       // من الجلسة، مش من الحمولة.
       mayLinkPayment: can(auth.user, "income.view")
     },
@@ -87,7 +105,8 @@ export async function POST(request: Request) {
     detail: [
       result.labels.join(" + "),
       body.paid ? "دافع" : "غير دافع",
-      result.linkedPayment ? "وانربطت دفعة من مورنينج" : ""
+      result.linkedPayment ? "وانربطت دفعة من مورنينج" : "",
+      result.cleanPath ? `دفعة ${result.cleanPath}` : ""
     ]
       .filter(Boolean)
       .join(" · ")

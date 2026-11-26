@@ -4,15 +4,30 @@
  * من شرح وسام 01.11. **مسار** = مرافقة بقواعدها · **إضافة** = منتَج
  * بينضاف. المنتسب بيقدر يحمل أكثر من واحد.
  *
- * ⬜ اللائحة رح توسّع، ولقدام لما يختار `clean` بتنعرض دفعات الـclean
- * المفتوحة (clean 15.11 …) ليختار منهن — هلق بينحفظ كملصق وبس.
+ * ✅ ولما يختار خدمة فيها أسبوع كلين، بتنعرض دفعات كلين المفتوحة
+ * ليختار منهن (`includesClean`) — والمنتسبة بتنضاف لمجموعة الدفعة،
+ * فبتاخد استمارتها ورسائل أسبوعها لحالهن.
  */
-export type Product = { key: string; label: string; detail: string; kind: "path" | "addon" };
+export type Product = {
+  key: string;
+  label: string;
+  detail: string;
+  kind: "path" | "addon";
+  /**
+   * الخدمة فيها أسبوع كلين، فبتنعرض دفعاتها المفتوحة.
+   *
+   * 🔑 **الملصق مش هو الدفعة.** «إكسترا» فيه أسبوع كلين **خلال** تلات
+   * شهور — فساعة التحويل ممكن تكون الدفعة لسّه ما انفتحت. لهيك
+   * الاختيار اختياري دايماً: «بلا دفعة الآن» قرار صالح، والإضافة
+   * بتصير بعدين من شاشة الدفعة.
+   */
+  includesClean?: boolean;
+};
 
 export const PRODUCTS: Product[] = [
-  { key: "clean", label: "أسبوع كلين", detail: "الأكثر طلباً — الدفعة باسمها وتاريخها", kind: "path" },
-  { key: "ocean-clean", label: "أوشن كلين", detail: "كلين + شيبر", kind: "path" },
+  { key: "clean", label: "أسبوع كلين", detail: "الأكثر طلباً — الدفعة باسمها وتاريخها", kind: "path", includesClean: true },
+  { key: "ocean-clean", label: "أوشن كلين", detail: "كلين + شيبر", kind: "path", includesClean: true },
   { key: "step", label: "مسار ستيب", detail: "مرافقة 3 أشهر مع أفكار", kind: "path" },
-  { key: "extra", label: "مسار إكسترا", detail: "ستيب + أسبوع كلين خلال الـ3 أشهر + شيبر", kind: "path" },
+  { key: "extra", label: "مسار إكسترا", detail: "ستيب + أسبوع كلين خلال الـ3 أشهر + شيبر", kind: "path", includesClean: true },
   { key: "shaper", label: "شيبر", detail: "المكمّل الغذائي — بينشرى لحاله كمان", kind: "addon" }
 ];
