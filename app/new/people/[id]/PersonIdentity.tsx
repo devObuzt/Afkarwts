@@ -16,12 +16,15 @@ export function PersonIdentity({
   canEdit,
   memberId,
   name,
-  phone
+  phone,
+  alternate
 }: {
   canEdit: boolean;
   memberId: number;
   name: string;
   phone: string;
+  /** نفس المشترك بالمفتاح الثاني، أو `null` لما ما إلو بديل. */
+  alternate: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -90,6 +93,20 @@ export function PersonIdentity({
           value={draftPhone}
         />
       </label>
+      {alternate && alternate !== draftPhone ? (
+        /*
+         * كبسة ‎+972‎ ↔ ‎+970‎.
+         *
+         * 🔑 **أكثر غلط بالأرقام عنا هو المفتاح مش الرقم.** نفس المشترك
+         * بمفتاح الضفة بدل مفتاح الداخل أو بالعكس، والرسالة بتفشل بلا
+         * ما يبيّن السبب. كانت كبسة بالشاشة القديمة، وبالنيو كان لازم
+         * حدا يعرف الرقم البديل ويكتبه بإيده.
+         */
+        <button className="crmBtn quiet" onClick={() => setDraftPhone(alternate)} type="button">
+          جرّبي <span className="crmLtr">{alternate}</span>
+        </button>
+      ) : null}
+
       <p className="crmNote">
         تغيير الرقم يغيّره في كل مكان: واتساب، المجموعة، المسار، واستمارتها.
       </p>

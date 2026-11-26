@@ -5,6 +5,7 @@ import { renderTitle } from "@/app/lib/forms/clean-template";
 import { listGroups } from "@/app/lib/db";
 import { members } from "../format";
 import { can } from "@/app/lib/users/permissions";
+import { GroupActions, NewGroup } from "./GroupsBoard";
 import { NewForm } from "./NewForm";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function LibraryPage() {
   const user = await requireUser("journeys.view");
+  // المجموعة فيها منتسبين، فتعديلها صلاحية الناس مش صلاحية المسارات.
+  const canEdit = can(user, "people.edit");
 
 
   const paths = listTemplates();
@@ -33,9 +36,8 @@ export default async function LibraryPage() {
         <header>
           <span className="crmDot" />
           <h2>المسارات</h2>
-          <a className="crmBtn quiet spacer" href="/journeys">
-            تعديل
-          </a>
+          {/* 🔴 كان بيأشّر على `/journeys` القديمة. التعديل بالنيو لكل
+              مسار على حدا، فالرابط انتقل على صفّ المسار نفسه. */}
         </header>
         {paths.length === 0 ? (
           <p className="crmEmpty">لا توجد مسارات.</p>
@@ -46,6 +48,9 @@ export default async function LibraryPage() {
                 <div className="crmRowTitle">{path.name}</div>
                 <div className="crmRowDetail">{path.smsText ? "له نص SMS بديل" : "بلا نص SMS بديل"}</div>
               </div>
+              <a className="crmBtn quiet" href={`/new/paths/edit/${path.id}`}>
+                تعديل الخطوات
+              </a>
             </div>
           ))
         )}
@@ -93,6 +98,7 @@ export default async function LibraryPage() {
         <header>
           <span className="crmDot" />
           <h2>المجموعات</h2>
+          {canEdit ? <NewGroup /> : null}
         </header>
         {groups.map((group) => {
           // A group's registrations live on the form bound to it, so the
@@ -115,6 +121,7 @@ export default async function LibraryPage() {
                   تقرير الاستمارات
                 </a>
               )}
+              {canEdit ? <GroupActions group={group} /> : null}
             </div>
           );
         })}

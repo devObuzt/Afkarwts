@@ -1,12 +1,15 @@
-import { InboxClient } from "./InboxClient";
-import { requireUser } from "./lib/users/current";
+import { permanentRedirect } from "next/navigation";
 
 /**
- * The inbox, behind a permission. It used to be the whole system and
- * everyone who could log in could read every conversation — now the page
- * itself asks, on the server, before a line of it is sent.
+ * الإنبوكس القديم انتقل للنيو.
+ *
+ * 🔑 **الجذر هو محل الهبوط بعد تسجيل الدخول** (وبالـmiddleware كمان)،
+ * فالتحويل من هون هو اللي بيخلّي النيو هي المنظومة فعلياً — مش صفحة
+ * جانبية حدا لازم يعرف رابطها.
+ *
+ * التحويل مش حذف: كود `InboxClient` محفوظ بـgit، والحذف خطوة لحالها
+ * بعد ما يثبت إنّ النيو ماشية.
  */
-export default async function Home() {
-  await requireUser("people.view");
-  return <InboxClient />;
+export default function MovedPage() {
+  permanentRedirect("/new");
 }

@@ -3141,6 +3141,21 @@ body.resizingCol {
  * 🔑 **العدّاد إلزامي.** تسجيل بلا عدّاد ما بتعرفي إذا المايك شغّال
  * ولا لأ، فالناس بتحكي لنص دقيقة على مايك محجوب.
  */
+/* علامات التسليم. المقروءة بلون البراند — الفرق لازم يبيّن بلمحة. */
+.crm .waTicks {
+  margin-inline-start: 5px;
+  letter-spacing: -1px;
+}
+
+.crm .waTicks.read {
+  color: var(--accent, #2f7d6b);
+}
+
+.crm .waTicks.failed {
+  color: #d94848;
+  letter-spacing: normal;
+}
+
 .crm .waRecording {
   display: flex;
   gap: 8px;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { OPT_OUT_SOURCE_LABEL, type OptOutSource } from "@/app/lib/members/opt-out";
 import { PersonOptOut } from "./PersonOptOut";
+import { PersonTasks } from "./PersonTasks";
 import { notFound } from "next/navigation";
 import { getPersonRecord } from "@/app/lib/people";
 import { can } from "@/app/lib/users/permissions";
@@ -9,6 +10,7 @@ import { ago, clock, day, hueOf, initials } from "../../format";
 import { listLabels } from "@/app/lib/labels/store";
 import { listUsers } from "@/app/lib/users/store";
 import { PersonFiles } from "./PersonFiles";
+import { alternateCountryCode } from "@/app/lib/whatsapp-errors";
 import { PersonIdentity } from "./PersonIdentity";
 import { PersonLabels } from "./PersonLabels";
 import { PersonNotes } from "./PersonNotes";
@@ -82,6 +84,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           </div>
         </div>
         <PersonIdentity
+          alternate={alternateCountryCode(member.phone)}
           canEdit={can(user, "people.edit")}
           memberId={member.id}
           name={member.name}
@@ -97,25 +100,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </a>
       </header>
 
-      {openTasks.length > 0 && (
-        <section className="crmCard" data-tone="clay">
-          <header>
-            <span className="crmDot" />
-            <h2>مهام مفتوحة</h2>
-          </header>
-          {openTasks.map((task) => (
-            <div className="crmRow" key={task.id}>
-              <div className="grow">
-                <div className="crmRowTitle">{task.reason || "متابعة"}</div>
-                <div className="crmRowDetail">
-                  {task.kind === "sms" ? "رسالة SMS بديلة" : "تواصل يدوي"} · {ago(task.createdAt)}
-                  {task.body && task.body !== task.reason ? ` · ${task.body.slice(0, 120)}` : ""}
-                </div>
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
+      {openTasks.length > 0 && <PersonTasks tasks={openTasks} />}
 
       <div className="crmSplit">
         <div className="main">

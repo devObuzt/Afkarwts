@@ -41,6 +41,17 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "Group not found." }, { status: 404 });
   }
 
-  deleteGroup(groupId);
+  const result = deleteGroup(groupId);
+  if (!result.ok) {
+    const parts = [
+      result.blockers.journeys ? `${result.blockers.journeys} مسار` : "",
+      result.blockers.forms ? `${result.blockers.forms} استمارة` : "",
+      result.blockers.campaigns ? `${result.blockers.campaigns} حملة` : ""
+    ].filter(Boolean);
+    return NextResponse.json(
+      { error: `ما بتنحذف: مربوط فيها ${parts.join(" و")}. شيلي الربط أولاً.` },
+      { status: 409 }
+    );
+  }
   return NextResponse.json({ ok: true });
 }

@@ -6,6 +6,7 @@ import { can } from "@/app/lib/users/permissions";
 import { countOptedOut } from "@/app/lib/members/opt-out";
 import { listPeople } from "@/app/lib/people";
 import { ago, hueOf, initials, people as peopleCount } from "../format";
+import { AddPerson } from "./AddPerson";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,7 @@ export default async function PeoplePage({
           {peopleCount(total)}
           {stoppedOnly ? " طلبوا إيقاف الرسائل" : query || chosen.length ? " ضمن هذا الفلتر" : ""}.
         </p>
+        {can(user, "people.edit") && <AddPerson />}
         {can(user, "people.edit") && (
           <Link className="crmBtn quiet" href="/new/people/import">
             استيراد لائحة

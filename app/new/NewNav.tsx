@@ -65,9 +65,6 @@ export function NewNav({
           خروج
         </button>
       </span>
-      <a className="crmOld" href="/">
-        السابقة
-      </a>
     </header>
   );
 }

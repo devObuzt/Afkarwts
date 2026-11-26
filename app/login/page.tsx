@@ -31,7 +31,7 @@ export default function LoginPage() {
 
     const nextPath = payload.user?.mustChangePassword
       ? "/password"
-      : new URLSearchParams(window.location.search).get("next") || "/";
+      : new URLSearchParams(window.location.search).get("next") || "/new";
     router.replace(nextPath);
     router.refresh();
   }

@@ -1,6 +1,8 @@
 import { requireUser } from "@/app/lib/users/current";
 import { can } from "@/app/lib/users/permissions";
+import { listGroups } from "@/app/lib/db";
 import { Campaigns } from "./Campaigns";
+import { NewCampaign } from "./NewCampaign";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,10 @@ export default async function CampaignsPage() {
           وصلته، وليش.
         </p>
       </header>
+
+      {/* المسار مش قائمة إرسال — بينشال من الاختيار أصلاً، والسيرفر
+          بيرفضه كمان (`groupSendable`). */}
+      <NewCampaign groups={listGroups().filter((group) => group.memberCount > 0)} />
 
       <Campaigns canSend={can(user, "messages.send")} />
     </div>

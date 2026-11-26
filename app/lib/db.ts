@@ -1492,9 +1492,37 @@ export function renameGroup(id: number, name: string) {
   getDb().prepare("UPDATE groups SET name = ? WHERE id = ?").run(trimmed, id);
 }
 
+/**
+ * شو مربوط بالمجموعة وبيمنع حذفها.
+ *
+ * 🔴 **المسار والاستمارة مربوطين بالمجموعة بـ`ON DELETE CASCADE`** —
+ * وهاد بالسكيما زينة: SQLite ما بتفرضه إلا إذا `PRAGMA foreign_keys`
+ * مفتوح. فحذف المجموعة إما بيوخد معه المسار والاستمارة (كاسكيد شغّال)
+ * أو بيخلّيهن يأشّروا على مجموعة مش موجودة. الاثنين بيكسروا دفعة شغّالة.
+ *
+ * فالحذف بينرفض وبينقال **ليش**: «فيها مسار شغّال» معلومة بتنفّذ،
+ * و«ما زبط الحذف» لأ.
+ */
+export function groupBlockers(id: number) {
+  const db = getDb();
+  const journeys = (
+    db.prepare("SELECT COUNT(*) AS n FROM journeys WHERE group_id = ?").get(id) as { n: number }
+  ).n;
+  const forms = (db.prepare("SELECT COUNT(*) AS n FROM forms WHERE group_id = ?").get(id) as { n: number }).n;
+  const campaigns = (
+    db.prepare("SELECT COUNT(*) AS n FROM campaigns WHERE group_id = ?").get(id) as { n: number }
+  ).n;
+  return { journeys, forms, campaigns };
+}
+
 export function deleteGroup(id: number) {
+  const blockers = groupBlockers(id);
+  if (blockers.journeys || blockers.forms || blockers.campaigns) {
+    return { ok: false as const, blockers };
+  }
   getDb().prepare("DELETE FROM member_groups WHERE group_id = ?").run(id);
   getDb().prepare("DELETE FROM groups WHERE id = ?").run(id);
+  return { ok: true as const };
 }
 
 export function getGroup(id: number) {

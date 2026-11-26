@@ -212,6 +212,37 @@ function MessageBody({ message }: { message: Message }) {
  * It is a new component rather than the old page squeezed — a 2,400-line
  * screen built for full width does not become a sidebar by resizing.
  */
+/**
+ * وصلت ولا لأ.
+ *
+ * 🔴 كانت بالإنبوكس القديم وبس. بالنيو كل رسالة بتبيّن زي ما انبعتت
+ * بنجاح — بينما `status` محفوظة بكل صفّ وجايّة من ويبهوك ميتا. يعني
+ * رسالة فشلت وما حدا لاحظ: نفس المنظر بالضبط.
+ *
+ * 🔑 **«مقبولة» مش «وصلت».** ميتا بتقبل الرسالة أولاً وبترجّع `wamid`،
+ * والتسليم بيجي بويبهوك بعدين — وبرا نافذة الـ24 ساعة النص الحر
+ * بينقبَل وبينرمى بلا أي خطأ. فالشيكة الوحيدة معناها «ميتا خدتها»،
+ * والشيكتين «وصلت لتلفونها». الفرق بينهن هو كل الفرق.
+ */
+function StatusTicks({ status }: { status: string }) {
+  if (status === "pending") {
+    return <span className="waTicks" title="عم تنبعت">⏳</span>;
+  }
+  if (status === "failed") {
+    return <span className="waTicks failed" title="فشلت">⚠</span>;
+  }
+  if (status === "accepted" || status === "sent") {
+    return <span className="waTicks" title={status === "sent" ? "انبعتت" : "ميتا خدتها — لسّه ما وصلت"}>✓</span>;
+  }
+  if (status === "delivered") {
+    return <span className="waTicks" title="وصلت">✓✓</span>;
+  }
+  if (status === "read") {
+    return <span className="waTicks read" title="انقرأت">✓✓</span>;
+  }
+  return null;
+}
+
 export function WhatsAppWidget({
   canDelete,
   canEdit,
@@ -733,8 +764,10 @@ export function WhatsAppWidget({
           </button>
         ) : null}
 
-        <a className="waOld" href="/">
-          الواجهة الكاملة
+        {/* كان بيأشّر على الإنبوكس القديم. المحادثة الكاملة بالنيو
+            محلّها ملف الشخص. */}
+        <a className="waOld" href="/new/people">
+          كل المنتسبين
         </a>
       </div>
 
@@ -847,7 +880,10 @@ export function WhatsAppWidget({
             {messages.map((message) => (
               <div className={`waBubble ${message.direction}`} key={message.id}>
                 <MessageBody message={message} />
-                <span className="waWhen">{ago(message.createdAt)}</span>
+                <span className="waWhen">
+                  {ago(message.createdAt)}
+                  {message.direction === "outgoing" ? <StatusTicks status={message.status} /> : null}
+                </span>
               </div>
             ))}
             <div ref={bottom} />
