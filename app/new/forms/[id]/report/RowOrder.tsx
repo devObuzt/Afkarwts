@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { jumpPlan } from "./row-jump";
+
 /**
  * سحب السطر لمكانه.
  *
@@ -175,20 +177,16 @@ export function RowOrder({ formId }: { formId: number }) {
         }
         event.preventDefault();
 
-        const wanted = Number(input.value);
-        // 🔑 الرقم بينحصر بالقائمة: «0» و«999» و«» كلهن مدخلات واردة من
-        // خانة رقم، وولا وحدة منهن سبب يطلع السطر برّا الجدول.
-        const target = Math.min(Math.max(Number.isFinite(wanted) ? Math.trunc(wanted) : current, 1), all.length);
+        const plan = jumpPlan(all.length, current - 1, Number(input.value));
         close();
-        if (target === current) {
+        if (!plan.moved) {
           return;
         }
 
-        // 🔴 المحل بينحسب على القائمة **بلا هاد السطر**. لو انحسب على
-        // القائمة الكاملة، كل نقلة لتحت بتوقف سطر أقرب من المطلوب —
-        // لأنّ شيل السطر من محله بيزحّل كل اللي بعده واحد لفوق.
+        // الحسبة والفخّ اللي فيها بـ`row-jump.ts`، ومختبَرة على كل
+        // نقلة ممكنة بقائمة.
         const others = all.filter((item) => item !== row);
-        const before = others[target - 1];
+        const before = others[plan.beforeIndex];
         if (before) {
           body!.insertBefore(row, before);
         } else {
