@@ -17,6 +17,11 @@ import { useEffect, useState } from "react";
  * ⚠️ والسطر المسحوب بينقّل بالـDOM فوراً، قبل ما يرد السيرفر: السحب
  * لازم يحس فوري. وإذا فشل الحفظ بترجع الصفحة تتقرا من جديد فيرجع
  * الترتيب المحفوظ — ما منخلّي الشاشة تكذب.
+ *
+ * 🔢 **وكبستين على المقبض بتفتح خانة رقم.** السحب من آخر قائمة من
+ * 150 سطر لأولها شبه مستحيل: الجدول ما بيسكرول وإنت ماسك السطر، فلازم
+ * تمسك وتنتظر وتعيد. فبكبستين بتكتب الرقم اللي بدك السطر يوقف فيه —
+ * «3» معناها يصير السطر التالت والباقي ينزل سطر. نفس النتيجة بلا سحب.
  */
 export function RowOrder({ formId }: { formId: number }) {
   const [said, setSaid] = useState("");
@@ -48,7 +53,7 @@ export function RowOrder({ formId }: { formId: number }) {
         }
         const grip = document.createElement("span");
         grip.className = "rowGrip";
-        grip.title = "اسحبي السطر لمكانه";
+        grip.title = "اسحبي السطر لمكانه · أو كبستين لرقم محدّد";
         grip.setAttribute("aria-hidden", "true");
         // ⠿ — النقط الستة: المقبض المتعارف عليه للسحب، بينقرا بلا شرح.
         grip.textContent = "⠿";
@@ -100,7 +105,11 @@ export function RowOrder({ formId }: { formId: number }) {
       }
       dragging.classList.remove("rowDragging");
       dragging = null;
+      await save();
+    }
 
+    /** بتحفظ القائمة كما هي معروضة — مشتركة بين السحب وخانة الرقم. */
+    async function save() {
       const ids = rows().map((row) => Number(row.dataset.id));
       renumber();
       setSaid("…");
@@ -121,6 +130,90 @@ export function RowOrder({ formId }: { formId: number }) {
       // تغيير بيأثّر على كل دفعة جاية مش على هاي الصفحة وبس.
       setSaid(payload.learned ? `انحفظ الترتيب · واتعلّم مسار ${payload.learned} بلد` : "انحفظ الترتيب");
       window.setTimeout(() => setSaid(""), 4000);
+    }
+
+    /**
+     * خانة الرقم: كبستين على المقبض ← اكتب المحل ← Enter.
+     *
+     * بتنزرع جوّا خانة الرقم نفسها عشان العين تضل على نفس المحل، و`Esc`
+     * أو الخروج منها بيلغي بلا حفظ. الحفظ بيمرّ من نفس `save()` تبع
+     * السحب، فالتعلّم والتحقق واحد بالطريقين.
+     */
+    function askPosition(row: HTMLTableRowElement) {
+      const cell = row.querySelector<HTMLTableCellElement>("td.colIndex");
+      if (!cell || cell.querySelector("input.rowJump")) {
+        return;
+      }
+      const all = rows();
+      const current = all.indexOf(row) + 1;
+
+      const input = document.createElement("input");
+      input.className = "rowJump";
+      input.type = "number";
+      input.min = "1";
+      input.max = String(all.length);
+      input.value = String(current);
+      input.setAttribute("aria-label", `محل السطر من ${all.length}`);
+
+      let done = false;
+      const close = () => {
+        if (done) {
+          return;
+        }
+        done = true;
+        input.remove();
+      };
+
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+          return;
+        }
+        if (event.key !== "Enter") {
+          return;
+        }
+        event.preventDefault();
+
+        const wanted = Number(input.value);
+        // 🔑 الرقم بينحصر بالقائمة: «0» و«999» و«» كلهن مدخلات واردة من
+        // خانة رقم، وولا وحدة منهن سبب يطلع السطر برّا الجدول.
+        const target = Math.min(Math.max(Number.isFinite(wanted) ? Math.trunc(wanted) : current, 1), all.length);
+        close();
+        if (target === current) {
+          return;
+        }
+
+        // 🔴 المحل بينحسب على القائمة **بلا هاد السطر**. لو انحسب على
+        // القائمة الكاملة، كل نقلة لتحت بتوقف سطر أقرب من المطلوب —
+        // لأنّ شيل السطر من محله بيزحّل كل اللي بعده واحد لفوق.
+        const others = all.filter((item) => item !== row);
+        const before = others[target - 1];
+        if (before) {
+          body!.insertBefore(row, before);
+        } else {
+          body!.appendChild(row);
+        }
+        void save();
+      });
+
+      input.addEventListener("blur", close);
+      cell.prepend(input);
+      input.focus();
+      input.select();
+    }
+
+    function onDoubleClick(event: MouseEvent) {
+      const grip = event.target as HTMLElement;
+      if (!grip.classList?.contains("rowGrip")) {
+        return;
+      }
+      const row = grip.closest("tr");
+      if (!row) {
+        return;
+      }
+      event.preventDefault();
+      askPosition(row as HTMLTableRowElement);
     }
 
     /** الأرقام بتتبع العين: السطر الأول واحد مهما كان أصله. */
@@ -145,17 +238,19 @@ export function RowOrder({ formId }: { formId: number }) {
       });
     }
 
+    body.addEventListener("dblclick", onDoubleClick);
     body.addEventListener("dragstart", onDragStart);
     body.addEventListener("dragover", onDragOver);
     body.addEventListener("dragend", onDragEnd);
     body.addEventListener("drop", (event) => event.preventDefault());
 
     return () => {
+      body.removeEventListener("dblclick", onDoubleClick);
       body.removeEventListener("dragstart", onDragStart);
       body.removeEventListener("dragover", onDragOver);
       body.removeEventListener("dragend", onDragEnd);
       watch.disconnect();
-      for (const grip of Array.from(body.querySelectorAll(".rowGrip"))) {
+      for (const grip of Array.from(body.querySelectorAll(".rowGrip, input.rowJump"))) {
         grip.remove();
       }
     };

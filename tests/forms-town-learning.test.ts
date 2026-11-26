@@ -15,11 +15,56 @@ test("بلاد متلمّة = مسار اتعدّل، فبينتعلّم", async
   );
 });
 
-test("🔴 بلد مشقوقة = استثناء لشخص، فما بينتعلّم إشي", async () => {
+test("🔴 البلد المشقوقة بتنشال من الدرس — وباقي المسار بينتعلّم", async () => {
   const { townSequence } = await import("@/app/lib/forms/town-order");
+  const { normalizeTown } = await import("@/app/lib/forms/regions");
   // وحدة من عكا انسحبت لفوق لأنها بتيجي تاخد طلبها بالإيد. لو تعلّمنا
   // من هاي، عكا كلها بتنتقل لأول المسار كل دفعة جاية.
-  assert.equal(townSequence(rows(["عكا", "طمرة", "طمرة", "سخنين", "عكا"])), null);
+  const taught = townSequence(rows(["عكا", "طمرة", "طمرة", "سخنين", "عكا"]));
+  assert.deepEqual(taught, ["طمرة", "سخنين"].map(normalizeTown));
+  // الشرط اللي هاد الاختبار موجود لأجله: عكا ما بتنتعلّم بأي محل.
+  assert.ok(!taught!.includes(normalizeTown("عكا")));
+});
+
+test("🔴 سطر واحد بالذيل ما بيلغي درس اثنين وستين بلد", async () => {
+  const { townSequence } = await import("@/app/lib/forms/town-order");
+  const { normalizeTown } = await import("@/app/lib/forms/regions");
+  // الشكل الحقيقي اللي قتل الآلة على استمارة كلين 15.11: رد جديد وصل
+  // بعد آخر سحبة فنزل آخر القائمة، وبلده إلها كتلة فوق.
+  const taught = townSequence(rows(["طمرة", "طمرة", "سخنين", "عكا", "طمرة"]));
+  assert.deepEqual(taught, ["سخنين", "عكا"].map(normalizeTown));
+});
+
+test("الذيل اللي ما حدا رتّبه بينشال قبل الدرس", async () => {
+  const { arrangedRows, townSequence } = await import("@/app/lib/forms/town-order");
+  const { normalizeTown } = await import("@/app/lib/forms/regions");
+  const list = [
+    { city: "طمرة", sortOrder: 0 },
+    { city: "سخنين", sortOrder: 1 },
+    { city: "عكا", sortOrder: 2 },
+    // وصلوا بعد آخر ترتيب — بلا محل، وبرّا كتل بلادهن.
+    { city: "طمرة", sortOrder: null },
+    { city: "سخنين", sortOrder: null }
+  ];
+  assert.equal(arrangedRows(list).length, 3);
+  assert.deepEqual(
+    townSequence(arrangedRows(list)),
+    ["طمرة", "سخنين", "عكا"].map(normalizeTown)
+  );
+});
+
+test("🔴 همزة بالآخر ما بتخلّي البلد تضيع من المسار", async () => {
+  const { placeOf, normalizeTown } = await import("@/app/lib/forms/regions");
+  // الزبونة كتبت «كوكب ابو الهيجاء» والملف فيه «كوكب أبو الهيجا» —
+  // فرق همزة واحدة خلّاها تنزل آخر سطر بملف التوصيل (150 من 150).
+  assert.equal(normalizeTown("كوكب ابو الهيجاء"), normalizeTown("كوكب أبو الهيجا"));
+  const place = placeOf("كوكب ابو الهيجاء");
+  assert.ok(place, "«كوكب ابو الهيجاء» لازم تلاقي محلها");
+  assert.equal(place!.region, "north");
+  assert.equal(place!.order, placeOf("كوكب أبو الهيجا")!.order);
+  // وما بتدمج بلدين: جسر الزرقاء ضلّت هي.
+  assert.equal(placeOf("جسر الزرقاء")!.order, placeOf("جسر الزرقا")!.order);
+  assert.notEqual(placeOf("جسر الزرقاء")!.order, place!.order);
 });
 
 test("أقل من بلدين ما فيه مسار ينتعلّم", async () => {

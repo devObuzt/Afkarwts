@@ -13,10 +13,17 @@ import { normalizeTown } from "./regions";
  * نقلنا **بلدها كلها** لأول المسار، وبينعاد الغلط كل دفعة جاية بلا
  * ما يلاحظ حدا.
  *
- * فالتعلّم بيصير **بس لما البلاد تضل متلمّة**: كل بلد سطورها ورا بعض
- * وبس ترتيب البلاد اللي تغيّر. هاد توقيع «عدّلت المسار». أما لما تنشق
- * بلد — سطر منها طلع برّا كتلتها — فهاد توقيع «استثناء لشخص»، وما
- * منتعلّم منه ولا منزعج حدا بسؤال.
+ * فالبلد اللي **سطورها متلمّة** بتنتعلّم، والبلد اللي **انشقّت** — سطر
+ * منها طلع برّا كتلتها — بتنشال من الدرس وبس هي. هاد توقيع «استثناء
+ * لشخص» على بلدها، وما بيقول إشي عن باقي المسار.
+ *
+ * 🔴 **وكانت البلد المشقوقة تلغي الدرس كلّه** (`return null`) — وهاد
+ * خلّى الآلة ميتة عملياً: كل رد جديد بينزل بذيل القائمة برّا كتلة بلده،
+ * فلو بلده إلها كتلة فوق تصير مشقوقة ويروح الدرس كلّه معها. قياس على
+ * استمارة كلين 15.11: **143 سطر مرتّبة بالإيد · 62 بلد · وجدول
+ * `town_order` فاضي صفر سطر** — سبع سطور بالذيل (منها «جديدة المكر»
+ * مرتين) كانت بتكفي تلغي الاثنين وستين. أسا بتنشال الخمس بلاد المشقوقة
+ * وبينتعلّم الباقي.
  */
 
 export type Placed = { city: string; hebrewCity?: string };
@@ -34,6 +41,7 @@ export function townKey(row: Placed) {
 export function townSequence(rows: Placed[]) {
   const seen: string[] = [];
   const closed = new Set<string>();
+  const split = new Set<string>();
   let last = "";
 
   for (const row of rows) {
@@ -45,8 +53,9 @@ export function townSequence(rows: Placed[]) {
       continue;
     }
     if (closed.has(key)) {
-      // رجعت بلد بعد ما خلصت كتلتها: السطور مش متلمّة.
-      return null;
+      // رجعت بلد بعد ما خلصت كتلتها: هاي البلد لحالها مش متلمّة.
+      split.add(key);
+      continue;
     }
     if (last) {
       closed.add(last);
@@ -55,7 +64,21 @@ export function townSequence(rows: Placed[]) {
     last = key;
   }
 
-  return seen.length >= 2 ? seen : null;
+  // المشقوقة بتنشال بكتلتها الأولى كمان — إحنا ما بنعرف أي كتلة هي
+  // المسار وأي وحدة الاستثناء، فما منعلّم عنها ولا إشي.
+  const taught = seen.filter((town) => !split.has(town));
+  return taught.length >= 2 ? taught : null;
+}
+
+/**
+ * السطور اللي حدا رتّبها فعلاً — الذيل اللي وصل بعدين مش مسار.
+ *
+ * `submissionsForOrdering` بترجّع المرتّبين أولاً وبعدين اللي بلا
+ * ترتيب، فأول سطر بلا `sortOrder` هو بداية الذيل.
+ */
+export function arrangedRows<T extends { sortOrder?: number | null }>(rows: T[]) {
+  const tail = rows.findIndex((row) => row.sortOrder === null || row.sortOrder === undefined);
+  return tail === -1 ? rows : rows.slice(0, tail);
 }
 
 export function migrateTownOrder() {

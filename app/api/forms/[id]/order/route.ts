@@ -5,7 +5,7 @@ import { clearSubmissionOrder, setSubmissionOrder, submissionsForOrdering } from
 import { officialOrder } from "@/app/lib/forms/regions";
 import { hebrewNameFor } from "@/app/lib/forms/hebrew-name";
 import { hebrewTownFor } from "@/app/lib/forms/hebrew-town";
-import { forgetTownOrder, loadTownOrder, saveTownOrder, townSequence } from "@/app/lib/forms/town-order";
+import { arrangedRows, forgetTownOrder, loadTownOrder, saveTownOrder, townSequence } from "@/app/lib/forms/town-order";
 
 export const runtime = "nodejs";
 
@@ -158,9 +158,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const result = setSubmissionOrder(formId, ids);
 
-  // التعلّم من ترتيب الإيد — بس لما تكون البلاد متلمّة. التفصيل
-  // والسبب بـ`town-order.ts`.
-  const sequence = townSequence(submissionsForOrdering(formId));
+  // التعلّم من ترتيب الإيد — كل بلد سطورها متلمّة. التفصيل والسبب
+  // بـ`town-order.ts`.
+  //
+  // والذيل اللي ما حدا رتّبه بينشال قبل الدرس: سطر وصل بعد آخر سحبة
+  // بينزل آخر القائمة برّا كتلة بلده، وهو بلا معنى كمسار.
+  const sequence = townSequence(arrangedRows(submissionsForOrdering(formId)));
   const learned = sequence ? saveTownOrder(sequence) : 0;
   if (learned > 0) {
     recordAction({

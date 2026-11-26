@@ -3216,8 +3216,37 @@ body.resizingCol {
   opacity: 0.45;
 }
 
+/*
+ * خانة محل السطر — بتنفتح بكبستين على المقبض.
+ *
+ * بتقعد محل الرقم بنفس الخانة، فضيّقة بقدر رقم من تلات خانات. وبتنشال
+ * الأسهم: الإصبع بيتعتّر فيهن بخانة بهاد الحجم، والمطلوب كتابة رقم مش
+ * عدّ لفوق ولتحت.
+ */
+.crm input.rowJump {
+  width: 3.6em;
+  padding: 1px 4px;
+  border: 1px solid var(--accent, var(--line-strong));
+  border-radius: 4px;
+  background: var(--card, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.crm input.rowJump::-webkit-outer-spin-button,
+.crm input.rowJump::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 @media print {
-  .crm .rowGrip {
+  .crm .rowGrip,
+  .crm input.rowJump {
     display: none;
   }
 }

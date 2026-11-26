@@ -441,7 +441,8 @@ const SUBMISSION_SELECT = `
 export function submissionsForOrdering(formId: number) {
   return getDb()
     .prepare(
-      `SELECT id, name, city, hebrew_name AS hebrewName, hebrew_city AS hebrewCity
+      `SELECT id, name, city, hebrew_name AS hebrewName, hebrew_city AS hebrewCity,
+              sort_order AS sortOrder
          FROM form_submissions
         WHERE form_id = ? AND state <> 'rejected'
         ORDER BY sort_order IS NULL, sort_order, submitted_at, id`
@@ -452,6 +453,8 @@ export function submissionsForOrdering(formId: number) {
     city: string;
     hebrewName: string;
     hebrewCity: string;
+    /** `null` = حدا ما حطّها بمحل — وصلت بعد آخر ترتيب وقعدت بالذيل. */
+    sortOrder: number | null;
   }>;
 }
 
