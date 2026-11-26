@@ -26,13 +26,14 @@ test("🔴 البلد المشقوقة بتنشال من الدرس — وباق
   assert.ok(!taught!.includes(normalizeTown("عكا")));
 });
 
-test("🔴 سطر واحد بالذيل ما بيلغي درس اثنين وستين بلد", async () => {
+test("🔴 بلد وحدة مشقوقة ما بتلغي درس الستين", async () => {
   const { townSequence } = await import("@/app/lib/forms/town-order");
   const { normalizeTown } = await import("@/app/lib/forms/regions");
-  // الشكل الحقيقي اللي قتل الآلة على استمارة كلين 15.11: رد جديد وصل
-  // بعد آخر سحبة فنزل آخر القائمة، وبلده إلها كتلة فوق.
-  const taught = townSequence(rows(["طمرة", "طمرة", "سخنين", "عكا", "طمرة"]));
-  assert.deepEqual(taught, ["سخنين", "عكا"].map(normalizeTown));
+  // الشكل الحقيقي اللي قتل الآلة على استمارة كلين 15.11: «تل أبيب -
+  // يافا» سطرين منها برّا كتلتها بنص قائمة من 143 سطر، فضاع درس 60 بلد.
+  const taught = townSequence(rows(["طمرة", "طمرة", "سخنين", "تل أبيب", "عكا", "تل أبيب"]));
+  assert.deepEqual(taught, ["طمرة", "سخنين", "عكا"].map(normalizeTown));
+  assert.ok(!taught!.includes(normalizeTown("تل أبيب")));
 });
 
 test("الذيل اللي ما حدا رتّبه بينشال قبل الدرس", async () => {
