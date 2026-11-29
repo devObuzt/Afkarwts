@@ -37,7 +37,9 @@ test("weigh-in every 7 days over 90 is 13 days from day 1; only an even spacing 
   assert.deepEqual(days.slice(0, 3), [0, 7, 14]);
   assert.equal(days.at(-1), 84);
   assert.equal(weighInEvery(days, 90), 7);
-  assert.equal(weighInEvery([0, 6], 7), 6);
+  assert.equal(weighInEvery([0, 7, 14], 21), 7);
+  // The old default «1, 7» stored [0, 6]: two days are a custom list, not "every 6".
+  assert.equal(weighInEvery([0, 6], 7), null);
   assert.equal(weighInEvery([0, 3, 7], 10), null);
   assert.equal(weighInEvery([], 90), null);
   assert.equal(weighInEvery([0], 90), null);

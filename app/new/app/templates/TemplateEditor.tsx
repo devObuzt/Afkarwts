@@ -18,7 +18,7 @@ export function TemplateEditor({ templates, canEdit }: { templates: AppTemplateR
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(BLANK);
   const [foods, setFoods] = useState<Map<string, AppFood>>(new Map());
-  const [picking, setPicking] = useState<number | null>(null);
+  const [picking, setPicking] = useState<{ row: number; kind: "alt" | "main" } | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -104,11 +104,19 @@ export function TemplateEditor({ templates, canEdit }: { templates: AppTemplateR
       values: rowValues(main, slot.portion_id, slot.qty),
       actions: canEdit && (
         <span style={{ display: "inline-flex", gap: 4 }}>
-          <button className="crmBtn quiet" onClick={() => setPicking(picking === i ? null : i)} type="button">+ بديل</button>
+          <button className="crmBtn quiet" onClick={() => setPicking(picking?.row === i && picking.kind === "main" ? null : { row: i, kind: "main" })} type="button">تغيير</button>
+          <button className="crmBtn quiet" onClick={() => setPicking(picking?.row === i && picking.kind === "alt" ? null : { row: i, kind: "alt" })} type="button">+ بديل</button>
           <button className="crmBtn quiet" onClick={() => { setPicking(null); setForm({ ...form, slots: form.slots.filter((_, n) => n !== i) }); }} type="button">حذف</button>
         </span>
       ),
-      below: picking === i ? (
+      below: picking?.row === i && picking.kind === "main" ? (
+        // The alternatives stay: amounts left empty recount from the new main food when the app saves.
+        <FoodPicker label={`صنف بدل ${main?.name.ar ?? "الصنف"}`} onPick={(food) => {
+          remember(food);
+          setSlot(i, { food_id: food.id, portion_id: food.portions[0]?.id ?? "" });
+          setPicking(null);
+        }} />
+      ) : picking?.row === i ? (
         <FoodPicker label={`بديل لـ${main?.name.ar ?? "الصنف"} — اتركي الكمية فارغة لتُحسب من القيم`} onPick={(food) => {
           remember(food);
           setSlot(i, { alternatives: [...slot.alternatives, { food_id: food.id, portion_id: food.portions[0]?.id ?? "", qty: "" }] });

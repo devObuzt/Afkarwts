@@ -181,7 +181,11 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                 {([["kcal", "هدف سعرات"], ["protein", "بروتين (غ)"], ["carb", "نشويات (غ)"], ["fat", "دهون (غ)"]] as const).map(([key, label]) => (
                   <label className="crmField" key={key} style={{ width: 110 }}><span>{label}</span><input disabled={!canEdit} inputMode="numeric" onChange={(e) => setForm({ ...form, goals: { ...form.goals, [key]: e.target.value } })} value={form.goals[key]} /></label>
                 ))}
-                <label className="crmField" style={{ width: 150 }}><span>يوم الوزن كل … أيام</span><input disabled={!canEdit} inputMode="numeric" onChange={(e) => setForm({ ...form, weigh_in_every: e.target.value })} placeholder="7" value={form.weigh_in_every ?? ""} /></label>
+                <label className="crmField" style={{ width: 150 }}><span>يوم الوزن كل … أيام</span><input disabled={!canEdit} inputMode="numeric" onChange={(e) => {
+                  // Clearing the field on a program with custom days goes back to those days, not to none.
+                  const v = e.target.value;
+                  setForm({ ...form, weigh_in_every: v.trim() === "" && form.weigh_in ? undefined : v });
+                }} placeholder="7" value={form.weigh_in_every ?? ""} /></label>
               </div>
             )}
             {!form.teen_mode && legacyWeighIn && <p className="crmRowDetail">أيام وزن مخصّصة: <bdi dir="ltr">{form.weigh_in}</bdi> — اكتبي «كل X» لتبديلها.</p>}

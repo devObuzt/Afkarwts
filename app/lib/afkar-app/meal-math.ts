@@ -47,9 +47,10 @@ export function macroSplit(v: Values): { protein: number; carb: number; fat: num
   return { protein: out[0]!, carb: out[1]!, fat: out[2]! };
 }
 
-/** The spacing back from stored days, only when they are exactly "day 1, then every X"; otherwise null. */
+/** The spacing back from stored days, only when they are exactly "day 1, then every X" with at least three of them;
+ *  two days (the old «1, 7» = [0, 6]) are a hand-typed list, and reading it as "every 6" would change it on the next save. */
 export function weighInEvery(days: number[], length: number): number | null {
-  if (days.length < 2 || days[0] !== 0) return null;
+  if (days.length < 3 || days[0] !== 0) return null;
   const every = days[1]!;
   if (!(every > 0)) return null;
   const want = weighInDays(every, length);

@@ -3260,8 +3260,8 @@ body.resizingCol {
   background: var(--paper);
 }
 
-.crm .crmMealTable input,
-.crm .crmMealTable select {
+.crm .crmMealTable td:not([colspan]) > input,
+.crm .crmMealTable td:not([colspan]) > select {
   font: inherit;
   padding: 4px 6px;
   border: 1px solid var(--line-strong);
@@ -3270,7 +3270,8 @@ body.resizingCol {
   color: var(--body);
 }
 
-.crm .crmMealTable input {
+/* Only the qty cell is narrow; the search boxes and forms in a full-width row keep their own width. */
+.crm .crmMealTable td:not([colspan]) > input {
   width: 64px;
 }
 
