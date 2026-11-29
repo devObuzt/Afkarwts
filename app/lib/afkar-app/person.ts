@@ -21,7 +21,7 @@ export type AppMember = {
   first_login_at: string | null;
 };
 export type AppPlan = { id: string; program_key: string; name: string; starts_on: string; length_days: number; status: string };
-export type AppProgram = { id: string; key: string; name: string; length_days: number; owner: string };
+export type AppProgram = { id: string; key: string; name: string; length_days: number; owner: string; cycle_days?: number; meal_template_ids?: string[] };
 
 /** The app's view of one HeartBeat person: her account there (if any) and her plans. */
 export async function appPersonView(user: Staff, personId: number): Promise<AppResult<{ member: AppMember | null; plans: AppPlan[] }>> {

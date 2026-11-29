@@ -101,3 +101,19 @@ test("a meal's time and note on her plan", async () => {
   assert.deepEqual(planMealPayload({ time: "", note: "" }), { ok: true, body: { time: null, note: null } }, "emptied means gone");
   assert.deepEqual(planMealPayload({ time: "25:00", note: "" }), { ok: false, error: "TIME" });
 });
+
+test("a menu's weigh-in is 'every X days'; an old hand-typed list stays when 'every' isn't sent", async () => {
+  const { programPayload } = await import("@/app/lib/afkar-app/nutrition");
+  const base = { key: "extra", name: "Extra", length_days: "90", teen_mode: false, goals: { kcal: "", protein: "", carb: "", fat: "" }, days: [{ meal_template_ids: ["t1"], content: "" }] };
+  const every = programPayload({ ...base, weigh_in_every: "٧" });
+  assert.ok(every.ok);
+  assert.equal(every.body.weigh_in_days.length, 13);
+  const none = programPayload({ ...base, weigh_in_every: "" });
+  assert.ok(none.ok);
+  assert.deepEqual(none.body.weigh_in_days, []);
+  assert.deepEqual(programPayload({ ...base, weigh_in_every: "0" }), { ok: false, error: "WEIGH_IN" });
+  assert.deepEqual(programPayload({ ...base, weigh_in_every: "91" }), { ok: false, error: "WEIGH_IN" });
+  const legacy = programPayload({ ...base, weigh_in: "1, 7" });
+  assert.ok(legacy.ok);
+  assert.deepEqual(legacy.body.weigh_in_days, [0, 6]);
+});
