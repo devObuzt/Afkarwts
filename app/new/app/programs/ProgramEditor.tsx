@@ -114,7 +114,7 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
       alternatives: s.alternatives.map((a, n) => {
         const af = d.foods.get(a.food_id);
         const ap = af?.portions.find((p) => p.id === a.portion_id);
-        return { key: `r${i}a${n}`, name: af?.name.ar ?? "صنف غير موجود", qty: a.qty, auto: !a.qty_manual, portion: ap ? `${ap.label.ar} (${ap.grams} غ)` : "—", values: rowValues(af, a.portion_id, a.qty) };
+        return { key: `r${i}a${n}`, name: af?.name.ar ?? "صنف غير موجود", qty: a.qty_manual ? a.qty : <>{a.qty} <span className="auto">تلقائي</span></>, portion: ap ? `${ap.label.ar} (${ap.grams} غ)` : "—", values: rowValues(af, a.portion_id, a.qty) };
       })
     };
   });
