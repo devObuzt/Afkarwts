@@ -13,18 +13,18 @@ export type AppFood = {
 export type SlotType = "protein" | "carb" | "veg" | "fat" | "drink" | "other";
 export type AppAlternative = { food_id: string; portion_id: string; qty: number; qty_manual: boolean };
 export type AppSlot = { id: string; slot_type: SlotType; food_id: string; portion_id: string; qty: number; alternatives: AppAlternative[] };
-export type AppTemplateRow = { id: string; owner: string; name: Text; default_time: string | null; version: number };
+export type AppTemplateRow = { id: string; owner: string; name: Text; default_time: string | null; version: number; totals?: Values };
 export type AppTemplate = AppTemplateRow & { note: Text | null; slots: AppSlot[] };
 export type Goals = { kcal?: number; protein?: number; carb?: number; fat?: number };
 export type AppProgramFull = {
   id: string; key: string; owner: string; name: Text; length_days: number; weigh_in_days: number[]; teen_mode: boolean;
   goals: Goals | null; version: number; days: Array<{ meal_template_ids: string[]; content: Text | null }>;
 };
-type Values = { kcal: number; protein: number; carb: number; fat: number };
+export type Values = { kcal: number; protein: number; carb: number; fat: number };
 type Ref = { qty_manual?: boolean; food: { id: string; name: Text }; portion: { id: string; label: Text; grams: number }; qty: number; values?: Values };
 export type AppDayItem = Ref & { id: string; slot_type: SlotType; alternatives: Array<Ref & { index: number }>; logged: { log_id: string; kind: string; alt_index: number | null } | null };
 export type AppDay = {
-  date: string; status: string; starts_on: string | null; program: { key: string; name: Text } | null; day_index: number | null; cycle_day?: number; is_weigh_in: boolean;
+  date: string; status: string; starts_on: string | null; program: { key: string; name: Text } | null; day_index: number | null; cycle_day?: number; cycle_days?: number; is_weigh_in: boolean;
   content: Text | null; meals: Array<{ id: string; name: Text; time: string | null; note: Text | null; items: AppDayItem[] }>;
   progress: { items_planned: number; items_done: number }; totals?: Values; goals?: Goals;
 };
@@ -117,6 +117,13 @@ export function templatePayload(form: TemplateForm): { ok: true; body: TemplateB
   return { ok: true, body: { name: { ...(form.name_text ?? {}), ar: name }, ...(time ? { default_time: time } : {}), ...(note ? { note } : {}), slots } };
 }
 
+/** Weigh-in days stored from 0: day 1, then every `every` days, inside the program's length. */
+export function weighInDays(every: number, length: number): number[] {
+  const days: number[] = [];
+  for (let d = 0; d < length; d += every) days.push(d);
+  return days;
+}
+
 export type GoalsForm = { kcal: string; protein: string; carb: string; fat: string };
 const GOAL_MAX: Record<keyof Goals, number> = { kcal: 6000, protein: 400, carb: 800, fat: 300 };
 
@@ -132,7 +139,7 @@ export function goalsPayload(form: GoalsForm): { ok: true; goals: Goals } | { ok
 }
 
 export type ProgramForm = {
-  key: string; name: string; name_text?: Text; length_days: string; weigh_in: string; teen_mode: boolean; goals: GoalsForm;
+  key: string; name: string; name_text?: Text; length_days: string; weigh_in?: string; weigh_in_every?: string; teen_mode: boolean; goals: GoalsForm;
   days: Array<{ meal_template_ids: string[]; content: string; content_text?: Text | null }>;
 };
 export type ProgramBody = {
@@ -158,10 +165,19 @@ export function programPayload(form: ProgramForm): { ok: true; body: ProgramBody
   if (form.teen_mode) return { ok: true, body: { key, name: { ...(form.name_text ?? {}), ar: name }, length_days: length, weigh_in_days: [], teen_mode: true, days } };
 
   const weighIn: number[] = [];
-  for (const part of str(form.weigh_in).split(/[,،\s]+/).filter(Boolean)) {
-    const day = within(part, 1, length);
-    if (day === null || !Number.isInteger(day)) return { ok: false, error: "WEIGH_IN" };
-    weighIn.push(day - 1); // typed from day 1, stored from 0
+  if (form.weigh_in_every !== undefined) {
+    // A menu weighs in "every X days" from day 1; empty means no weigh-in.
+    if (str(form.weigh_in_every) !== "") {
+      const every = within(form.weigh_in_every, 1, length);
+      if (every === null || !Number.isInteger(every)) return { ok: false, error: "WEIGH_IN" };
+      weighIn.push(...weighInDays(every, length));
+    }
+  } else {
+    for (const part of str(form.weigh_in).split(/[,،\s]+/).filter(Boolean)) {
+      const day = within(part, 1, length);
+      if (day === null || !Number.isInteger(day)) return { ok: false, error: "WEIGH_IN" };
+      weighIn.push(day - 1); // typed from day 1, stored from 0
+    }
   }
   const goals = goalsPayload(form.goals);
   if (!goals.ok) return { ok: false, error: "GOALS" };

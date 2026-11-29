@@ -17,3 +17,8 @@ test("the open tab follows the path — sub-pages light their own tab, the root 
   assert.equal(appTabOf("/new/app/programs"), "/new/app/programs");
   assert.equal(appTabOf("/new/app/unknown"), null);
 });
+
+test("the programs tab reads as Afkar says it: «التفريط», a menu, not days", async () => {
+  const { APP_TABS } = await import("@/app/lib/afkar-app/tabs");
+  assert.equal(APP_TABS.find((t) => t.href === "/new/app/programs")?.label, "التفريط");
+});

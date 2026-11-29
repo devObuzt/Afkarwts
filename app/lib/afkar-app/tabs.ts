@@ -7,7 +7,7 @@ export const APP_TABS = [
   { href: "/new/app/queues", label: "طلبات تنتظر" },
   { href: "/new/app/foods", label: "الأطعمة" },
   { href: "/new/app/templates", label: "الوجبات" },
-  { href: "/new/app/programs", label: "المسارات" },
+  { href: "/new/app/programs", label: "التفريط" },
   { href: "/new/app/exercises", label: "التمارين" }
 ] as const;
 
