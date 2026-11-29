@@ -14,7 +14,7 @@ export default async function ProgramsPage() {
   if (!appConfig()) {
     return (
       <div className="crmPage">
-        <header className="crmHead"><h1>قوالب المسارات</h1><p>تطبيق المنتسبين غير مربوط بهذه النسخة بعد.</p></header>
+        <header className="crmHead"><h1>التفريط</h1><p>تطبيق المنتسبين غير مربوط بهذه النسخة بعد.</p></header>
       </div>
     );
   }
@@ -25,8 +25,8 @@ export default async function ProgramsPage() {
   return (
     <div className="crmPage">
       <header className="crmHead">
-        <h1>قوالب المسارات</h1>
-        <p>المسار أيام من <Link href="/new/app/templates">قوالب الوجبات</Link> وأهداف ويوم وزن. تُسجَّل المنتسبة به من صفحتها. <Link href="/new/app">← التطبيق</Link></p>
+        <h1>التفريط</h1>
+        <p>تفريط = أهداف ووجبات من <Link href="/new/app/templates">الوجبات</Link>، المنتسبة بتاخده من صفحتها. <Link href="/new/app">← التطبيق</Link></p>
       </header>
       {!programs.ok || !templates.ok ? (
         <section className="crmCard" data-tone="clay"><p className="crmEmpty">التطبيق لا يرد الآن. حاولي بعد قليل.</p></section>
