@@ -1,6 +1,7 @@
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getDataDir } from "./media-store";
+import { migrateAppEventTables } from "./afkar-app/schema";
 import { migrateJourneyTables } from "./journeys/schema";
 import { migrateFormTables, migrateHebrewNameColumns } from "./forms/schema";
 import { migrateUserTables } from "./users/schema";
@@ -152,6 +153,7 @@ export function getDb() {
     migrateDeviceTables(db);
     migrateAudioMessageType(db);
     migrateJourneyTables(db);
+    migrateAppEventTables(db);
     migrateSendKeyColumn(db);
     migrateFormTables(db);
     migrateHebrewNameColumns(db);
@@ -1627,7 +1629,7 @@ export function updateMemberPhone(memberId: number, phone: string) {
  * neither list — a table added next year must not be left holding rows
  * that point at a record which no longer exists.
  */
-const MEMBER_TABLES = ["messages", "followups", "form_submissions", "person_files", "label_refusals", "payments"];
+const MEMBER_TABLES = ["messages", "followups", "form_submissions", "person_files", "label_refusals", "payments", "afkar_app_events"];
 
 /**
  * Two records, one woman — joined into one.
@@ -1734,8 +1736,11 @@ export function mergeMembers(keepId: number, dropId: number) {
  *
  * `member_groups` is here rather than handled apart: unlike a merge, there
  * is no second record for her place in a group to move to.
+ *
+ * `afkar_app_events` بتموت معها مش بتتفكّ عنها: حدث «طلبت مساعدة» بيحمل
+ * اسمها وتلفونها ونصّ رسالتها بحمولته، فصفّ بلا رقمها بيضل صفّ عنها.
  */
-const DELETE_WITH_MEMBER = ["messages", "followups", "label_refusals", "member_groups"];
+const DELETE_WITH_MEMBER = ["messages", "followups", "label_refusals", "member_groups", "afkar_app_events"];
 
 /**
  * Tables that keep their row and only let go of the person.

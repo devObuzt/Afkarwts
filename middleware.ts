@@ -18,6 +18,9 @@ const publicPrefixes = [
   // path does its own permission check, so letting the prefix through
   // opens the picture, not the upload.
   "/api/t",
+  // أحداث تطبيق أفكار. الطالب سيرفر التطبيق مش متصفّح — ما معه كوكي —
+  // والمسار بيتحقّق من توقيع HMAC بسرّ الاتجاه الداخل قبل أي كتابة.
+  "/api/afkar-app",
   "/api/campaigns/tick",
   "/api/dev/simulate",
   "/api/journeys/tick",
