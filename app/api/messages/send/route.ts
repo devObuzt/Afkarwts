@@ -3,6 +3,7 @@ import { requireApi } from "@/app/lib/users/current";
 import { NextResponse } from "next/server";
 import { createMessage, getMember, updateMessageStatus } from "@/app/lib/db";
 import { sendWhatsAppText } from "@/app/lib/whatsapp";
+import { sendToApp } from "@/app/lib/afkar-app/chat";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as { memberId?: number; text?: string };
+    const body = (await request.json()) as { memberId?: number; text?: string; channel?: string };
     const memberId = Number(body.memberId);
     const text = body.text?.trim() ?? "";
 
@@ -28,6 +29,18 @@ export async function POST(request: Request) {
     const member = getMember(memberId);
     if (!member) {
       return NextResponse.json({ error: "Member not found." }, { status: 404 });
+    }
+
+    // الرد بالتطبيق: بلا نافذة ٢٤ ساعة، بيوصلها بالشات وبـPush.
+    if (body.channel === "app") {
+      const sent = await sendToApp(auth.user, { memberId, kind: "text", text });
+      recordAction({
+        userId: auth.user.id, actor: auth.user.name, action: "message.send", subjectType: "member",
+        subjectId: memberId, subjectLabel: member.name, detail: `[آب] ${text.slice(0, 150)}`
+      });
+      return sent.ok
+        ? NextResponse.json({ message: { id: sent.messageId } })
+        : NextResponse.json({ error: sent.error }, { status: 502 });
     }
 
     const pending = createMessage({

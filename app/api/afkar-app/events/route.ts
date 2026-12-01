@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { inboundSecret, receiveAppEvent, verifyInbound, type InboundAppEvent } from "@/app/lib/afkar-app/inbound";
+import { receiveAppMessage } from "@/app/lib/afkar-app/chat";
 
 /**
  * مدخل أحداث تطبيق أفكار.
@@ -38,6 +39,20 @@ export async function POST(request: Request) {
 
   if (!event || typeof event.event_id !== "string" || !event.event_id || typeof event.type !== "string") {
     return NextResponse.json({ error: "BAD_EVENT" }, { status: 400 });
+  }
+
+  // رسالة شات من التطبيق: بتنزل بالإنبوكس. فشل سحب الصورة/الصوت = 502،
+  // فالتطبيق بيعيد لاحقاً بدل ما ينكتب صف ناقص.
+  if (event.type === "message.created") {
+    const got = await receiveAppMessage({
+      event_id: event.event_id,
+      type: event.type,
+      occurred_at: typeof event.occurred_at === "string" ? event.occurred_at : "",
+      data: event.data && typeof event.data === "object" ? event.data : {}
+    });
+    return got.ok
+      ? NextResponse.json({ ok: true, messageId: got.messageId })
+      : NextResponse.json({ error: "MEDIA_UNAVAILABLE" }, { status: 502 });
   }
 
   // نوع ما منعرفه بينسجّل وبيرجع بنجاح: نوع جديد بالتطبيق لازم ما يسكّر

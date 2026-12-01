@@ -18,6 +18,9 @@ type Thread = {
   lastFilename: string;
   lastDirection: "incoming" | "outgoing";
   windowOpen: boolean;
+  /** She has written from Afkar's app — the row and her messages carry «آب». */
+  hasApp?: boolean;
+  replyChannel?: "whatsapp" | "app";
   labels: Array<{ id: number; name: string; colour: string }>;
 };
 
@@ -31,6 +34,7 @@ type Message = {
   mediaUrl?: string | null;
   mediaMimeType?: string | null;
   mediaFilename?: string | null;
+  channel?: "whatsapp" | "app";
 };
 
 type Template = {
@@ -325,6 +329,14 @@ export function WhatsAppWidget({
 
   const open = threads.find((thread) => thread.memberId === openId) ?? openThread;
 
+  // الرد بيروح بنفس القناة اللي إجت منها آخر رسالة — وبتتبدّل بكبسة.
+  const [channel, setChannel] = useState<"whatsapp" | "app">("whatsapp");
+  useEffect(() => {
+    setChannel(open?.replyChannel ?? "whatsapp");
+  }, [openId, open?.replyChannel]);
+  // التطبيق ما إله نافذة ٢٤ ساعة: الرد هناك دايماً مسموح.
+  const canWrite = channel === "app" || Boolean(open?.windowOpen);
+
   const loadThreads = useCallback(async () => {
     const response = await fetch(`/api/inbox/threads?q=${encodeURIComponent(query)}&limit=${limit}`);
     if (!response.ok) {
@@ -413,7 +425,8 @@ export function WhatsAppWidget({
       memberId: String(openId),
       caption: draft,
       filename: file.name,
-      mimeType
+      mimeType,
+      ...(channel === "app" ? { channel: "app" } : {})
     });
     const response = await fetch(`/api/messages/send-media?${query}`, {
       method: "POST",
@@ -591,7 +604,7 @@ export function WhatsAppWidget({
     const response = await fetch("/api/messages/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ memberId: openId, text: draft })
+      body: JSON.stringify({ memberId: openId, text: draft, channel })
     });
     const payload = await response.json().catch(() => ({}));
     setSending(false);
@@ -719,8 +732,13 @@ export function WhatsAppWidget({
                   */}
                   {/* حرفَي الدولة بيقعدوا بنفس الصف مع الملصقات، لأنهن
                       بينقروا بنفس الطريقة: «من أي قائمة» و«من وين». */}
-                  {thread.labels.length || dialRegion(thread.phone) ? (
+                  {thread.labels.length || dialRegion(thread.phone) || thread.hasApp ? (
                     <span className="waThreadLabels">
+                      {thread.hasApp ? (
+                        <span className="labelChip tiny waApp" title="كتبتلنا من تطبيق أفكار">
+                          آب
+                        </span>
+                      ) : null}
                       {(() => {
                         const region = dialRegion(thread.phone);
                         return region ? (
@@ -786,9 +804,33 @@ export function WhatsAppWidget({
             <Link className="waChatName" href={`/new/people/${open.memberId}`}>
               {open.name}
             </Link>
-            <span className={open.windowOpen ? "crmPill live" : "crmPill open"}>
-              {open.windowOpen ? "النافذة مفتوحة" : "النافذة مغلقة"}
-            </span>
+            {channel === "app" ? (
+              <span className="crmPill live">الرد بالتطبيق</span>
+            ) : (
+              <span className={open.windowOpen ? "crmPill live" : "crmPill open"}>
+                {open.windowOpen ? "النافذة مفتوحة" : "النافذة مغلقة"}
+              </span>
+            )}
+            {open.hasApp ? (
+              <span className="waChannel" role="group" aria-label="وين بيروح الرد">
+                <button
+                  aria-pressed={channel === "whatsapp"}
+                  className={channel === "whatsapp" ? "crmBtn primary" : "crmBtn"}
+                  onClick={() => setChannel("whatsapp")}
+                  type="button"
+                >
+                  واتساب
+                </button>
+                <button
+                  aria-pressed={channel === "app"}
+                  className={channel === "app" ? "crmBtn primary" : "crmBtn"}
+                  onClick={() => setChannel("app")}
+                  type="button"
+                >
+                  آب
+                </button>
+              </span>
+            ) : null}
             <button
               className="waUnread"
               onClick={() => void markUnread()}
@@ -881,6 +923,11 @@ export function WhatsAppWidget({
               <div className={`waBubble ${message.direction}`} key={message.id}>
                 <MessageBody message={message} />
                 <span className="waWhen">
+                  {message.channel === "app" ? (
+                    <span className="labelChip tiny waApp" title="من تطبيق أفكار">
+                      آب
+                    </span>
+                  ) : null}
                   {ago(message.createdAt)}
                   {message.direction === "outgoing" ? <StatusTicks status={message.status} /> : null}
                 </span>
@@ -976,7 +1023,7 @@ export function WhatsAppWidget({
                 </div>
               ) : null}
 
-              {open.windowOpen ? (
+              {canWrite ? (
                 <textarea
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {
@@ -1008,18 +1055,19 @@ export function WhatsAppWidget({
               ) : null}
 
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                {open.windowOpen ? (
+                {canWrite ? (
                   <label className="crmBtn" style={{ cursor: "pointer" }} title="أرفقي ملف">
                     📎
                     <input
                       hidden
+                      accept={channel === "app" ? "image/jpeg,image/png,image/webp,audio/*" : undefined}
                       onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                       type="file"
                     />
                   </label>
                 ) : null}
 
-                {open.windowOpen && !recording && !file ? (
+                {canWrite && !recording && !file ? (
                   <button className="crmBtn" onClick={() => void startRecording()} title="رسالة صوتية" type="button">
                     🎤
                   </button>
@@ -1029,7 +1077,7 @@ export function WhatsAppWidget({
                   قالب
                 </button>
 
-                {open.windowOpen ? (
+                {canWrite ? (
                   <button
                     className="crmBtn primary"
                     disabled={sending || (!draft.trim() && !file)}

@@ -3700,3 +3700,26 @@ body.resizingCol {
   border-radius: 3px;
   display: inline-block;
 }
+
+/* «آب» — الرسالة أو المحادثة إجت من تطبيق أفكار مش من الواتساب. ثابت، مش ملصق بينشال. */
+.crm .labelChip.waApp {
+  background: var(--forest);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.crm .waWhen .labelChip.waApp {
+  margin-inline-end: 6px;
+}
+
+/* وين بيروح الرد: واتساب ولا التطبيق. */
+.crm .waChannel {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.crm .waChannel .crmBtn {
+  padding: 4px 10px;
+  min-height: 0;
+  font-size: 12.5px;
+}

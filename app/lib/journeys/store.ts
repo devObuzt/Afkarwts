@@ -884,7 +884,7 @@ export async function remainingAllowance(now: Date) {
   const limit = await getMessagingLimit();
   const since = sqliteStamp(new Date(now.getTime() - 24 * 60 * 60 * 1000));
   const row = getDb()
-    .prepare("SELECT COUNT(DISTINCT member_id) AS n FROM messages WHERE direction = 'outgoing' AND created_at >= ?")
+    .prepare("SELECT COUNT(DISTINCT member_id) AS n FROM messages WHERE direction = 'outgoing' AND channel <> 'app' AND created_at >= ?")
     .get(since) as { n: number };
 
   return Math.max(0, limit.dailyLimit - row.n);
