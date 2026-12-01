@@ -13,7 +13,7 @@ export default async function TemplatesPage() {
   if (!appConfig()) {
     return (
       <div className="crmPage">
-        <header className="crmHead"><h1>قوالب الوجبات</h1><p>تطبيق المنتسبين غير مربوط بهذه النسخة بعد.</p></header>
+        <header className="crmHead"><h1>الوجبات</h1><p>تطبيق المنتسبين غير مربوط بهذه النسخة بعد.</p></header>
       </div>
     );
   }
@@ -21,8 +21,8 @@ export default async function TemplatesPage() {
   return (
     <div className="crmPage">
       <header className="crmHead">
-        <h1>قوالب الوجبات</h1>
-        <p>وجبة بخاناتها وبدائلها: تُبنى مرة وتُستعمل في كل مسار. <Link href="/new/app">← التطبيق</Link></p>
+        <h1>الوجبات</h1>
+        <p>وجبة بأصنافها وبدائلها، بتنبنى مرة وبتنستعمل بكل تفريط. <Link href="/new/app">← التطبيق</Link></p>
       </header>
       {!list.ok ? (
         <section className="crmCard" data-tone="clay"><p className="crmEmpty">التطبيق لا يرد الآن. حاولي بعد قليل.</p></section>

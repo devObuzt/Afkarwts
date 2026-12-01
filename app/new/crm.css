@@ -290,6 +290,38 @@
   box-shadow: 0 0 0 3px var(--tone-wash);
 }
 
+/* The app area's own screens, as tabs under the main nav — the library
+   screens used to hide behind cards on /new/app. Scrolls sideways on a phone. */
+.crm .crmSubnav {
+  max-width: 1100px;
+  margin: 0 auto 16px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.crm .crmSubnav a {
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.crm .crmSubnav a:hover {
+  color: var(--tone-ink);
+}
+
+.crm .crmSubnav a.current {
+  color: var(--tone-ink);
+  border-bottom-color: var(--tone);
+}
+
 /* Whoever is signed in, and the way out. With one shared login there was
    nobody to name; now the screen says which account is acting. */
 .crm .crmWho {
@@ -3508,4 +3540,163 @@ body.resizingCol {
   .crm .thMore {
     display: none;
   }
+}
+/* جدول الوجبة — زي AutoFit: سطر لكل صنف، والبدائل تحته. */
+.crm .crmMealTableWrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.crm .crmMealTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm .crmMealTable th,
+.crm .crmMealTable td {
+  padding: 6px 8px;
+  text-align: start;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.crm .crmMealTable th {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom-color: var(--line);
+}
+
+.crm .crmMealTable td.name {
+  white-space: normal;
+  min-width: 140px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.crm .crmMealTable .n {
+  text-align: end;
+}
+
+.crm .crmMealTable td.act {
+  text-align: end;
+}
+
+.crm .crmMealTable tr.alt td {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.crm .crmMealTable tr.alt td.name {
+  font-weight: 400;
+  padding-inline-start: 18px;
+}
+
+.crm .crmMealTable .auto {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.crm .crmMealTable tr.below td {
+  white-space: normal;
+  background: var(--paper);
+}
+
+.crm .crmMealTable td:not([colspan]) > input,
+.crm .crmMealTable td:not([colspan]) > select {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--body);
+}
+
+/* The global `.crm select { width: 100% }` collapses a select to ~30px inside an auto-width table cell. */
+.crm .crmMealTable td:not([colspan]) > select {
+  width: auto;
+  min-height: 0;
+}
+
+/* Only the qty cell is narrow; the search boxes and forms in a full-width row keep their own width. */
+.crm .crmMealTable td:not([colspan]) > input {
+  width: 64px;
+}
+
+/* المجاميع مقابل الأهداف + الرسم الدائري. */
+.crm .crmMacro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.crm .crmMacroCells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: baseline;
+}
+
+.crm .crmMacroTitle {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.crm .crmMacroCell {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm .crmMacroCell span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.crm .crmMacroCell strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.crm .crmMacroPie {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.crm .crmPie {
+  width: 96px;
+  height: 96px;
+}
+
+.crm .crmMacroPie ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.crm .crmMacroPie li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.crm .crmMacroPie i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
 }
