@@ -3270,6 +3270,12 @@ body.resizingCol {
   color: var(--body);
 }
 
+/* The global `.crm select { width: 100% }` collapses a select to ~30px inside an auto-width table cell. */
+.crm .crmMealTable td:not([colspan]) > select {
+  width: auto;
+  min-height: 0;
+}
+
 /* Only the qty cell is narrow; the search boxes and forms in a full-width row keep their own width. */
 .crm .crmMealTable td:not([colspan]) > input {
   width: 64px;

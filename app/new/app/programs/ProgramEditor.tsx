@@ -185,7 +185,7 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                   // Clearing the field on a program with custom days goes back to those days, not to none.
                   const v = e.target.value;
                   setForm({ ...form, weigh_in_every: v.trim() === "" && form.weigh_in ? undefined : v });
-                }} placeholder="7" value={form.weigh_in_every ?? ""} /></label>
+                }} placeholder="مثلاً 7" value={form.weigh_in_every ?? ""} /></label>
               </div>
             )}
             {!form.teen_mode && legacyWeighIn && <p className="crmRowDetail">أيام وزن مخصّصة: <bdi dir="ltr">{form.weigh_in}</bdi> — اكتبي «كل X» لتبديلها.</p>}
