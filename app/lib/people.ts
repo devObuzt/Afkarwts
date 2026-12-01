@@ -117,7 +117,8 @@ function highlightsFrom(submissions: PersonSubmission[]) {
  * to say which one Afkar is looking at before she types.
  */
 function replyWindow(messages: Message[]) {
-  const lastInbound = [...messages].reverse().find((message) => message.direction === "incoming");
+  // An app message opens no WhatsApp window — Meta would drop a free-text reply sent on its strength.
+  const lastInbound = [...messages].reverse().find((message) => message.direction === "incoming" && message.channel !== "app");
 
   if (!lastInbound) {
     return { windowOpen: false, windowClosesAt: null };

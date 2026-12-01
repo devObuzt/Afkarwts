@@ -54,6 +54,8 @@ export type Message = {
   mediaUrl: string | null;
   mediaMimeType: string | null;
   mediaFilename: string | null;
+  /** Where it travelled: WhatsApp, or Afkar's member app (the inbox shows an «آب» label). */
+  channel: "whatsapp" | "app";
   createdAt: string;
 };
 
@@ -88,6 +90,7 @@ type DbMessage = {
   media_url: string | null;
   media_mime_type: string | null;
   media_filename: string | null;
+  channel?: "whatsapp" | "app" | null;
   created_at: string;
 };
 
@@ -155,6 +158,7 @@ export function getDb() {
     migrateJourneyTables(db);
     migrateAppEventTables(db);
     migrateSendKeyColumn(db);
+    migrateChatChannel(db);
     migrateFormTables(db);
     migrateHebrewNameColumns(db);
     migratePersonFileTables(db);
@@ -208,6 +212,21 @@ function migrateSendKeyColumn(db: DatabaseSync) {
     db.exec("ALTER TABLE messages ADD COLUMN send_key TEXT");
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_send_key ON messages(send_key)");
+}
+
+/**
+ * The member app's chat lands in the same inbox as WhatsApp. `channel` says which one carried it (the
+ * inbox labels app messages «آب»); `app_message_id` is the message's id in the app, so a resent event
+ * finds the row instead of adding it twice. Runs last: the table rebuilds above copy named columns only.
+ */
+function migrateChatChannel(db: DatabaseSync) {
+  if (!hasColumn(db, "messages", "channel")) {
+    db.exec("ALTER TABLE messages ADD COLUMN channel TEXT NOT NULL DEFAULT 'whatsapp'");
+  }
+  if (!hasColumn(db, "messages", "app_message_id")) {
+    db.exec("ALTER TABLE messages ADD COLUMN app_message_id TEXT");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_messages_app_message_id ON messages(app_message_id)");
 }
 
 function migrateMessageStatuses(db: DatabaseSync) {
@@ -302,6 +321,7 @@ function mapMessage(row: DbMessage): Message {
     mediaUrl: row.media_url,
     mediaMimeType: row.media_mime_type,
     mediaFilename: row.media_filename,
+    channel: row.channel === "app" ? "app" : "whatsapp",
     createdAt: toIso(row.created_at)
   };
 }
@@ -1402,12 +1422,14 @@ export function createMessage(input: {
   mediaFilename?: string | null;
   /** The text this send was made from, when the body is personalised. */
   sendKey?: string | null;
+  channel?: Message["channel"];
+  appMessageId?: string | null;
 }) {
   const result = getDb()
     .prepare(
       `INSERT INTO messages (member_id, direction, message_type, body, whatsapp_message_id, status, error,
-                             media_url, media_mime_type, media_filename, send_key, sent_to_phone)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                             media_url, media_mime_type, media_filename, send_key, sent_to_phone, channel, app_message_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.memberId,
@@ -1423,10 +1445,12 @@ export function createMessage(input: {
       input.sendKey ?? null,
       // Only for what we send: an incoming message came from her number by
       // definition, and recording it would say nothing.
-      input.direction === "outgoing"
+      input.direction === "outgoing" && input.channel !== "app"
         ? ((getDb().prepare("SELECT phone FROM members WHERE id = ?").get(input.memberId) as { phone?: string })?.phone ??
           null)
-        : null
+        : null,
+      input.channel ?? "whatsapp",
+      input.appMessageId ?? null
     );
 
   const row = getDb().prepare("SELECT * FROM messages WHERE id = ?").get(Number(result.lastInsertRowid)) as DbMessage;

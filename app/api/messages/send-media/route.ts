@@ -2,6 +2,7 @@ import { requireApi } from "@/app/lib/users/current";
 import { NextResponse } from "next/server";
 import { createStoredMediaFilename, formatBytes, MAX_MEDIA_BYTES, MAX_MEDIA_LABEL, writeMediaFile } from "@/app/lib/media-store";
 import { createMessage, getMember, updateMessageStatus } from "@/app/lib/db";
+import { appMediaKind, sendToApp } from "@/app/lib/afkar-app/chat";
 import { mediaKindFromMime, sendWhatsAppMedia, uploadWhatsAppMedia, validateOutboundMediaForWhatsApp } from "@/app/lib/whatsapp";
 
 export const runtime = "nodejs";
@@ -51,6 +52,26 @@ export async function POST(request: Request) {
     }
 
     const bytes = new Uint8Array(await request.arrayBuffer());
+
+    // للتطبيق: صورة أو صوت بس، وبلا قيود الواتساب.
+    if (url.searchParams.get("channel") === "app") {
+      const kind = appMediaKind(mimeType);
+      if (!kind) {
+        return NextResponse.json({ error: "التطبيق بيستقبل صور ورسايل صوتية بس." }, { status: 400 });
+      }
+      if (bytes.byteLength > 8 * 1024 * 1024) {
+        return NextResponse.json({ error: "الملف أكبر من 8 MB — التطبيق ما بيستقبله." }, { status: 400 });
+      }
+      const storedName = createStoredMediaFilename({ mimeType, originalName: originalFilename });
+      const sent = await sendToApp(auth.user, {
+        memberId, kind, text: caption, bytes, mime: mimeType.split(";")[0].trim(),
+        mediaUrl: writeMediaFile(storedName, bytes), filename: originalFilename || storedName
+      });
+      return sent.ok
+        ? NextResponse.json({ message: { id: sent.messageId } })
+        : NextResponse.json({ error: sent.error }, { status: 502 });
+    }
+
     const validationError = validateOutboundMediaForWhatsApp({ mimeType, byteLength: bytes.byteLength });
     if (validationError) {
       return NextResponse.json({ error: validationError }, { status: 400 });

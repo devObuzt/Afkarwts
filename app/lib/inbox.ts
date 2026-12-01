@@ -20,8 +20,12 @@ export type Thread = {
   lastType: string;
   lastFilename: string;
   lastDirection: "incoming" | "outgoing";
-  /** True while a free-text reply is still allowed. */
+  /** True while a free-text reply is still allowed. Counts WhatsApp only: an app message opens no WhatsApp window. */
   windowOpen: boolean;
+  /** She has written from Afkar's app: the conversation carries the «آب» label and can be answered there. */
+  hasApp: boolean;
+  /** Where the reply goes by default: the channel her last message came from. */
+  replyChannel: "whatsapp" | "app";
   /** The lists she is on, drawn on her row. Empty is empty — no placeholder. */
   labels: Array<{ id: number; name: string; colour: string }>;
 };
@@ -68,7 +72,12 @@ export function listThreads(filter: { query?: string; limit?: number; labelId?: 
                 WHERE msg.member_id = m.id AND msg.direction = 'incoming'
                   AND (m.last_read_message_id IS NULL OR msg.id > m.last_read_message_id)) AS unread,
               (SELECT MAX(created_at) FROM messages msg
-                WHERE msg.member_id = m.id AND msg.direction = 'incoming') AS last_in
+                WHERE msg.member_id = m.id AND msg.direction = 'incoming'
+                  AND msg.channel <> 'app') AS last_in,
+              (SELECT channel FROM messages msg
+                WHERE msg.member_id = m.id AND msg.direction = 'incoming'
+                ORDER BY created_at DESC, id DESC LIMIT 1) AS last_in_channel,
+              EXISTS (SELECT 1 FROM messages msg WHERE msg.member_id = m.id AND msg.channel = 'app') AS has_app
          FROM members m
          LEFT JOIN messages last
            ON last.id = (SELECT id FROM messages WHERE member_id = m.id ORDER BY created_at DESC, id DESC LIMIT 1)
@@ -115,6 +124,8 @@ export function listThreads(filter: { query?: string; limit?: number; labelId?: 
       lastFilename: String(row.media_filename ?? ""),
       lastDirection: (row.direction as "incoming" | "outgoing") ?? "outgoing",
       windowOpen: lastIn > 0 && Date.now() - lastIn < 24 * 60 * 60 * 1000,
+      hasApp: Number(row.has_app ?? 0) === 1,
+      replyChannel: row.last_in_channel === "app" ? "app" : "whatsapp",
       labels: byMember.get(Number(row.id)) ?? []
     };
   });
