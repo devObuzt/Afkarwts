@@ -283,6 +283,14 @@ export function openCleanPath(input: {
   groupId?: number | string | null;
   /** استمارة موجودة بدل استمارة جديدة. */
   formId?: number | string | null;
+  /**
+   * بينفع تنحوّل استمارة من مجموعة لمجموعة.
+   *
+   * 🔒 نقل استمارة شغلة استمارات مش شغلة مسارات: بيغيّر وين بتنزل
+   * التسليمات الجاية. فاللي عنده `journeys.manage` بيفتح دفعة، واللي
+   * بدّه ينقل الاستمارة لازم `forms.manage` كمان — والمسار بيقرّر.
+   */
+  mayMoveForm?: boolean;
 }): OpenCleanResult {
   const startDate = input.startDate.trim();
   if (!isStartDate(startDate)) {
@@ -349,6 +357,15 @@ export function openCleanPath(input: {
     // الدفعة. منحوّلها إذا مجموعتها القديمة بلا مسار شغّال — وإلا كنا
     // منسحب استمارة من تحت دفعة شغّالة.
     if (!group || form.group_id !== group.id) {
+      if (input.mayMoveForm === false) {
+        const its = db.prepare("SELECT name FROM groups WHERE id = ?").get(form.group_id) as
+          | { name: string }
+          | undefined;
+        return {
+          ok: false,
+          error: `استمارة «${form.name}» مربوطة بمجموعة «${its?.name ?? form.group_id}»، ونقلها بدّه صلاحية «الاستمارات». اختاري مجموعة «${its?.name ?? form.group_id}» نفسها، أو استمارة على مجموعة الدفعة.`
+        };
+      }
       const holder = journeyOnGroup(form.group_id);
       if (holder) {
         const its = db.prepare("SELECT name FROM groups WHERE id = ?").get(form.group_id) as

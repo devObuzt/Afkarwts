@@ -269,3 +269,22 @@ test("اللي ينتخب: مجموعات الدفعات وبس، ومعها م�
   assert.equal(form.journeyId, opened.journeyId);
   assert.equal(form.groupId, opened.groupId);
 });
+
+test("🔒 بلا صلاحية استمارات ما بتنقل استمارة من مجموعة لمجموعة", async () => {
+  const { openCleanPath } = await import("@/app/lib/journeys/clean-path");
+  const { createForm, getForm } = await import("@/app/lib/forms/store");
+  const { getDb } = await import("@/app/lib/db");
+  await withCleanTemplate();
+
+  const idle = Number(
+    getDb().prepare("INSERT INTO groups (name, kind) VALUES ('مجموعة تانية', 'batch')").run().lastInsertRowid
+  );
+  const form = createForm({ name: "استمارة على مجموعة تانية", groupId: idle, fromTemplate: true });
+
+  const refused = openCleanPath({ startDate: "2027-09-12", formId: form.id, mayMoveForm: false });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) {
+    assert.match(refused.error, /صلاحية «الاستمارات»/);
+  }
+  assert.equal(getForm(form.id)!.groupId, idle, "والاستمارة ضلّت مكانها");
+});

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApi } from "@/app/lib/users/current";
+import { can } from "@/app/lib/users/permissions";
 import { recordAction } from "@/app/lib/users/audit";
 import {
   isStartDate,
@@ -23,9 +24,13 @@ export async function GET() {
     return auth.response;
   }
 
-  // الدفعات المفتوحة للتحويل، و**الموجود** اللي ينتخب وقت فتح دفعة —
-  // الاثنين من نفس الطلب عشان الشاشة ما تفتح طلبين على نفس الشي.
-  return NextResponse.json({ paths: listOpenCleanPaths(), ...listCleanOptions() });
+  // الدفعات المفتوحة للتحويل — وهاد اللي بدّه `people.edit`.
+  //
+  // 🔒 **واللي ينتخب وقت فتح دفعة بينزّل لصاحب `journeys.manage` وبس.**
+  // اللائحة فيها توكنات كل الاستمارات وأسماء كل مجموعات الدفعات، والمدرّبة
+  // اللي بتحوّل منتسبة ما إلها شغل فيهن — وما بتقدر تفتح دفعة أصلاً.
+  const options = can(auth.user, "journeys.manage") ? listCleanOptions() : {};
+  return NextResponse.json({ paths: listOpenCleanPaths(), ...options });
 }
 
 export async function POST(request: Request) {
@@ -50,7 +55,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = openCleanPath({ startDate, groupId: body.groupId ?? null, formId: body.formId ?? null });
+  const result = openCleanPath({
+    startDate,
+    groupId: body.groupId ?? null,
+    formId: body.formId ?? null,
+    // نقل استمارة بين مجموعات شغلة استمارات — بتتقرّر هون مش جوّا المسار.
+    mayMoveForm: can(auth.user, "forms.manage")
+  });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
