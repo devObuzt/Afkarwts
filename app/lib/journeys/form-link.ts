@@ -55,8 +55,13 @@ export type OwedFormLink = {
  * معناه «إحنا ما بعتناه» وبس (`journey_form_sends`) — ولمّا صار ينفع
  * تنفتح دفعة على **استمارة موجودة**، صار هاد غلط بالمعنى: دفعة
  * «Clean 13.12» رابطها انبعت بالإيد و٤٤ منتسبة عبّوه، فأول تشغيلة
- * للمسار كانت رح تبعتلهن الرابط من جديد. المطابقة بـ`member_id` أو
- * بالتلفون، لأنّ التسليم بيتربط بالمنتسبة وقت التحويل مش وقت التعبئة.
+ * للمسار كانت رح تبعتلهن الرابط من جديد.
+ *
+ * 🔒 **والمطابقة بالمعرّف، والتلفون بس من تسليم مفروز.** التسليم
+ * الجديد تلفونه **مكتوب بإيد اللي عبّى** والرابط بيوصل بالواتساب — فأي
+ * حدا بيقدر يعبّي برقم غيره، ولو كنّا نسكّت على تلفون غير مفروز كان
+ * بيقدر يمنع رابط منتسبة حقيقية. التسليم المفروز (`added`) مربوط
+ * بمنتسبة على إيد الطقم، فهو مطابقة احتياطية إذا تغيّر الرقم.
  */
 export function owedFormLinks(journeyId: number): OwedFormLink[] {
   const rows = getDb()
@@ -76,7 +81,10 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
                 SELECT 1 FROM form_submissions fs
                  WHERE fs.form_id = j.form_id
                    AND fs.state <> 'rejected'
-                   AND (fs.member_id = e.member_id OR (fs.phone <> '' AND fs.phone = m.phone))
+                   AND (
+                         fs.member_id = e.member_id
+                         OR (fs.state = 'added' AND fs.phone <> '' AND fs.phone = m.phone)
+                       )
               )
         ORDER BY e.id`
     )

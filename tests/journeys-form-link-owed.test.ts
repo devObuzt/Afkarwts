@@ -12,7 +12,7 @@ useTempDataDir();
  * رابطها انبعت بالإيد و٤٤ منتسبة عبّوه — فأول تشغيلة للمسار كانت رح
  * تبعتلهن الرابط من جديد.
  */
-test("اللي عبّت الاستمارة خلص ما بتستحق رابطها — ولا بـ`member_id` ولا بالتلفون", async () => {
+test("اللي عبّت الاستمارة خلص ما بتستحق رابطها — ومعها تلفون التسليم المفروز", async () => {
   const { createTemplate, createStep, syncEnrollments } = await import("@/app/lib/journeys/store");
   const { setCleanTemplate, openCleanPath } = await import("@/app/lib/journeys/clean-path");
   const { owedFormLinks } = await import("@/app/lib/journeys/form-link");
@@ -37,24 +37,33 @@ test("اللي عبّت الاستمارة خلص ما بتستحق رابطها
     db.prepare("INSERT INTO groups (name, kind) VALUES ('Clean 13.12', 'batch')").run().lastInsertRowid
   );
   const filled = createMember({ name: "عبّت", phone: "+972500000501" })!;
-  const byPhone = createMember({ name: "عبّت بلا تحويل", phone: "+972500000502" })!;
+  const byPhone = createMember({ name: "تسليم مفروز بتلفونها", phone: "+972500000502" })!;
+  const claimed = createMember({ name: "حدا عبّى برقمها", phone: "+972500000505" })!;
   const waiting = createMember({ name: "لمّا بعد", phone: "+972500000503" })!;
-  for (const member of [filled, byPhone, waiting]) {
+  for (const member of [filled, byPhone, claimed, waiting]) {
     db.prepare("INSERT INTO member_groups (member_id, group_id) VALUES (?, ?)").run(member.id, groupId);
   }
 
   const form = createForm({ name: "Clean 13.12", groupId, fromTemplate: true });
-  // وحدة تسليمها مربوط بالمنتسبة (انحوّلت)، والتانية بالتلفون وبس.
+  // وحدة تسليمها مربوط بالمنتسبة (انحوّلت)، والتانية تسليمها **مفروز**
+  // بتلفونها بلا ربط.
   db.prepare("INSERT INTO form_submissions (form_id, state, member_id, name, phone) VALUES (?, 'added', ?, ?, ?)").run(
     form.id,
     filled.id,
     filled.name,
     filled.phone
   );
-  db.prepare("INSERT INTO form_submissions (form_id, state, name, phone) VALUES (?, 'new', ?, ?)").run(
+  db.prepare("INSERT INTO form_submissions (form_id, state, name, phone) VALUES (?, 'added', ?, ?)").run(
     form.id,
     byPhone.name,
     byPhone.phone
+  );
+  // 🔒 وتسليم **جديد مش مفروز** بتلفون منتسبة تانية — تلفون مكتوب بإيد
+  // اللي عبّى، فما بيسكّت رابطها.
+  db.prepare("INSERT INTO form_submissions (form_id, state, name, phone) VALUES (?, 'new', ?, ?)").run(
+    form.id,
+    "مش هي",
+    claimed.phone
   );
 
   const cohort = openCleanPath({ startDate: "2026-12-13", groupId, formId: form.id });
@@ -67,9 +76,9 @@ test("اللي عبّت الاستمارة خلص ما بتستحق رابطها
 
   const owed = owedFormLinks(cohort.journeyId);
   assert.deepEqual(
-    owed.map((item) => item.memberId),
-    [waiting.id],
-    "بس اللي لمّا بعد تعبّي"
+    owed.map((item) => item.memberId).sort((a, b) => a - b),
+    [claimed.id, waiting.id].sort((a, b) => a - b),
+    "اللي لمّا بعد تعبّي، واللي حدا عبّى برقمها بتسليم مش مفروز"
   );
 });
 
