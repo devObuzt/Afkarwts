@@ -50,6 +50,13 @@ export type OwedFormLink = {
  *
  * بس دفعات `kind = 'clean'` — المسارات القديمة (كلين 15.11 و142
  * منتسبة عبّوا استمارتهن خلص) ما بتنلمس أبداً.
+ *
+ * 🔴 **واللي عبّت الاستمارة خلص ما بتستحق رابطها.** «استحقاق» كان
+ * معناه «إحنا ما بعتناه» وبس (`journey_form_sends`) — ولمّا صار ينفع
+ * تنفتح دفعة على **استمارة موجودة**، صار هاد غلط بالمعنى: دفعة
+ * «Clean 13.12» رابطها انبعت بالإيد و٤٤ منتسبة عبّوه، فأول تشغيلة
+ * للمسار كانت رح تبعتلهن الرابط من جديد. المطابقة بـ`member_id` أو
+ * بالتلفون، لأنّ التسليم بيتربط بالمنتسبة وقت التحويل مش وقت التعبئة.
  */
 export function owedFormLinks(journeyId: number): OwedFormLink[] {
   const rows = getDb()
@@ -59,11 +66,18 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
          FROM journey_enrollments e
          JOIN journeys j ON j.id = e.journey_id
          JOIN forms f ON f.id = j.form_id
+         JOIN members m ON m.id = e.member_id
     LEFT JOIN journey_form_sends s ON s.enrollment_id = e.id
         WHERE e.journey_id = ?
           AND j.kind = 'clean'
           AND e.state = 'active'
           AND s.enrollment_id IS NULL
+          AND NOT EXISTS (
+                SELECT 1 FROM form_submissions fs
+                 WHERE fs.form_id = j.form_id
+                   AND fs.state <> 'rejected'
+                   AND (fs.member_id = e.member_id OR (fs.phone <> '' AND fs.phone = m.phone))
+              )
         ORDER BY e.id`
     )
     .all(journeyId) as Array<{
