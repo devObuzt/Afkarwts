@@ -142,3 +142,130 @@ test("بلا تمبلت محدّد ما بتنفتح دفعة", async () => {
     assert.match(result.error, /تمبلت/);
   }
 });
+
+test("🔑 دفعة على مجموعة واستمارة موجودين — ولا رابط تاني ولا مجموعة فاضية", async () => {
+  const { openCleanPath, listOpenCleanPaths } = await import("@/app/lib/journeys/clean-path");
+  const { createForm, listSubmissions } = await import("@/app/lib/forms/store");
+  const { getDb, createMember } = await import("@/app/lib/db");
+
+  await withCleanTemplate();
+
+  // الدفعة القايمة: مجموعة فيها منتسبة، واستمارة رابطها انبعت.
+  const groupId = Number(
+    getDb().prepare("INSERT INTO groups (name, kind) VALUES ('Clean 11.4', 'batch')").run().lastInsertRowid
+  );
+  const member = createMember({ name: "ريم", phone: "+972500000401" });
+  getDb().prepare("INSERT INTO member_groups (member_id, group_id) VALUES (?, ?)").run(member.id, groupId);
+  const existing = createForm({ name: "Clean 11.4", groupId, fromTemplate: true });
+
+  const result = openCleanPath({ startDate: "2027-04-11", groupId, formId: existing.id });
+  assert.ok(result.ok, result.ok ? "" : result.error);
+  if (!result.ok) {
+    return;
+  }
+
+  assert.equal(result.groupId, groupId, "نفس المجموعة — ما انفتحت جديدة");
+  assert.equal(result.formId, existing.id, "نفس الاستمارة");
+  assert.equal(result.token, existing.token, "🔑 ونفس الرابط اللي انبعت");
+  assert.equal(result.reusedGroup, true);
+  assert.equal(result.reusedForm, true);
+  assert.equal(result.movedForm, false);
+  // الاسم من المجموعة مش من التاريخ — هاد اللي بتعرضه الشاشة.
+  assert.equal(result.name, "Clean 11.4");
+
+  // ولا مجموعة تانية باسم التاريخ.
+  const stray = getDb().prepare("SELECT id FROM groups WHERE name = 'كلين 11.4'").get();
+  assert.equal(stray, undefined, "ما انفتحت مجموعة تانية بالاسم المؤلّف");
+
+  const open = listOpenCleanPaths().filter((path) => path.journeyId === result.journeyId);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].members, 1, "المنتسبة اللي كانت بالمجموعة بتضل محسوبة");
+  assert.equal(open[0].formToken, existing.token);
+  assert.equal(listSubmissions({ formId: existing.id }).length, 0);
+});
+
+test("🔴 مجموعة عليها مسار شغّال بترفض — مسارين = طقمين رسائل", async () => {
+  const { openCleanPath } = await import("@/app/lib/journeys/clean-path");
+  await withCleanTemplate();
+
+  const first = openCleanPath({ startDate: "2027-05-09" });
+  assert.ok(first.ok, first.ok ? "" : first.error);
+  if (!first.ok) {
+    return;
+  }
+
+  const again = openCleanPath({ startDate: "2027-05-16", groupId: first.groupId });
+  assert.equal(again.ok, false);
+  if (!again.ok) {
+    assert.match(again.error, /مسار شغّال/);
+  }
+
+  // ونفس الإشي للاستمارة.
+  const sameForm = openCleanPath({ startDate: "2027-05-16", formId: first.formId });
+  assert.equal(sameForm.ok, false);
+  if (!sameForm.ok) {
+    assert.match(sameForm.error, /مربوطة بمسار شغّال/);
+  }
+});
+
+test("🔴 مجموعة مش «دفعة» بترفض — `syncEnrollments` بتهملها بصمت", async () => {
+  const { openCleanPath } = await import("@/app/lib/journeys/clean-path");
+  const { getDb } = await import("@/app/lib/db");
+  await withCleanTemplate();
+
+  const pathGroup = Number(
+    getDb().prepare("INSERT INTO groups (name, kind) VALUES ('CLEAN كمسار', 'path')").run().lastInsertRowid
+  );
+
+  const result = openCleanPath({ startDate: "2027-06-13", groupId: pathGroup });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.match(result.error, /مش دفعة/);
+  }
+});
+
+test("استمارة من مجموعة تانية بتنحوّل لمجموعة الدفعة — طالما مجموعتها بلا مسار", async () => {
+  const { openCleanPath } = await import("@/app/lib/journeys/clean-path");
+  const { createForm, getForm } = await import("@/app/lib/forms/store");
+  const { getDb } = await import("@/app/lib/db");
+  await withCleanTemplate();
+
+  const idle = Number(
+    getDb().prepare("INSERT INTO groups (name, kind) VALUES ('مجموعة الاستمارة', 'batch')").run().lastInsertRowid
+  );
+  const form = createForm({ name: "استمارة بلا دفعة", groupId: idle, fromTemplate: true });
+
+  const result = openCleanPath({ startDate: "2027-07-11", formId: form.id });
+  assert.ok(result.ok, result.ok ? "" : result.error);
+  if (!result.ok) {
+    return;
+  }
+
+  assert.equal(result.movedForm, true);
+  assert.equal(getForm(form.id)!.groupId, result.groupId, "الاستمارة صارت تكتب على مجموعة الدفعة");
+});
+
+test("اللي ينتخب: مجموعات الدفعات وبس، ومعها مين ماخدها", async () => {
+  const { openCleanPath, listCleanOptions } = await import("@/app/lib/journeys/clean-path");
+  const { getDb } = await import("@/app/lib/db");
+  await withCleanTemplate();
+
+  getDb().prepare("INSERT INTO groups (name, kind) VALUES ('مسار مش دفعة', 'path')").run();
+  const opened = openCleanPath({ startDate: "2027-08-08" });
+  assert.ok(opened.ok, opened.ok ? "" : opened.error);
+  if (!opened.ok) {
+    return;
+  }
+
+  const { groups, forms } = listCleanOptions();
+  assert.ok(!groups.some((group) => group.name === "مسار مش دفعة"), "مجموعة `path` ما بتنعرض أصلاً");
+
+  const taken = groups.find((group) => group.id === opened.groupId);
+  assert.ok(taken);
+  assert.equal(taken.journeyId, opened.journeyId, "والمأخودة بتقول مين ماخدها");
+
+  const form = forms.find((row) => row.id === opened.formId);
+  assert.ok(form);
+  assert.equal(form.journeyId, opened.journeyId);
+  assert.equal(form.groupId, opened.groupId);
+});
