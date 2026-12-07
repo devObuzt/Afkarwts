@@ -7,6 +7,7 @@ import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
 import { day, hueOf, initials, members as memberCount } from "../../format";
 import { Report } from "./Report";
+import { SendToCarriers } from "./SendToCarriers";
 import { RunControls } from "../RunControls";
 
 export const dynamic = "force-dynamic";
@@ -74,11 +75,6 @@ export default async function CohortPage({
           <bdi>{label.name}</bdi> · بدأ {day(`${journey.anchorDate}T00:00:00.000Z`)} · {memberCount(funnel.enrolled)}
         </p>
         </div>
-        {form && (
-          <Link className="crmBtn" href={`/new/forms/${form.id}/report`}>
-            تقرير الاستمارات
-          </Link>
-        )}
       </header>
 
       <section className="crmGrid">
@@ -150,6 +146,42 @@ export default async function CohortPage({
           </div>
         </div>
       </div>
+
+      {/* 🔑 تقرير الاستمارات مش بس تقرير — هو مصدر اللي بينبعت لشركات
+          التوصيل. فالملفات والإرسال بينقعدوا جنبه بكرت واحد تحت، على
+          الشمال (قرار وسام 07.12.2026): هو بيفوت على المسار عشان يطلّع
+          القوائم ويبعت، فما بدّه يفوت جوّا التقرير لكل ملف.
+
+          الملفات نفسها اللي جوّا التقرير بالضبط — نفس المسارات ونفس
+          الحراس — مش نسخة تانية بتفرق عنها بالصمت. */}
+      {form && (
+        <section
+          className="crmCard crmPad"
+          style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}
+        >
+          <div style={{ flex: "999 1 220px" }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>الاستمارات والتوصيل</h2>
+            <p className="crmNote" style={{ marginTop: 4 }}>
+              القوائم بتنبنى من التسجيلات المقبولة، وبترتيب مسار التوصيل.
+            </p>
+          </div>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginInlineStart: "auto" }}>
+            <Link className="crmBtn quiet" href={`/new/forms/${form.id}/report`}>
+              تقرير الاستمارات
+            </Link>
+            <a className="crmBtn" href={`/api/forms/${form.id}/export`}>
+              تنزيل Excel
+            </a>
+            <a className="crmBtn" href={`/api/forms/${form.id}/word?kit=juices`}>
+              وورد · العصائر
+            </a>
+            <a className="crmBtn" href={`/api/forms/${form.id}/word?kit=delivery`}>
+              وورد · التوصيل
+            </a>
+            <SendToCarriers formId={form.id} />
+          </span>
+        </section>
+      )}
 
       <Report funnel={funnel} journeyId={journeyId} steps={steps} />
     </div>

@@ -1,0 +1,318 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+/**
+ * إرسال الدفعة لشركات التوصيل.
+ *
+ * 🔑 **ثلاث شاشات، والإرسال بالتالتة.** الكبسة بتفتح معاينة بتجيب من
+ * الخادم: مين بيروح لأي شركة، مين انبعت من قبل، ومين موقوف وليش. بعدها
+ * «التالي» بتوقف على شاشة تأكيد بتعيد الأرقام، وبس هديك بتبعت.
+ *
+ * ليش تلاتة ومش وحدة: هاي الكبسة بتطلّع أسماء وتلفونات وعناوين دفعة
+ * كاملة لشركة برّا. 44 شحنة غلط ما إلها زر رجوع — ولا عند شدوان ولا
+ * عند رود فينيتي (وهديك بتعمل شحنة جديدة كل استدعاء، بلا أي حماية).
+ */
+
+type CarrierView = {
+  key: string;
+  label: string;
+  regions: string;
+  configured: boolean;
+  env: string;
+  ready: number;
+  done: number;
+  tally: string;
+};
+
+type Plan = {
+  groupName: string;
+  carriers: CarrierView[];
+  blocked: Array<{ name: string; town: string; problems: string[] }>;
+  warnings: Array<{ submissionId: number; name: string; town: string; notes: string[] }>;
+};
+
+type Outcome = {
+  carrier: string;
+  label: string;
+  sent: number;
+  duplicates: number;
+  failed: Array<{ name: string; town: string; error: string }>;
+};
+
+const ENV_NOTE: Record<string, string> = {
+  test: "بيئة تجريبية — الشحنات ما بتوصل حدا",
+  live: "بيئة حقيقية — الشحنات بتوصل فعلاً",
+  missing: "المفتاح مش مركّب",
+  unknown: ""
+};
+
+export function SendToCarriers({ formId }: { formId: number }) {
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const [step, setStep] = useState<"pick" | "confirm" | "done">("pick");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/delivery?formId=${formId}`, { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.error ?? "فشل جلب المعاينة.");
+      }
+      setPlan(body as Plan);
+      // اللي إلو شحنات جاهزة ومركّب بينعلّم لحاله — الباقي لأ.
+      setPicked(
+        (body as Plan).carriers.filter((one) => one.configured && one.ready > 0).map((one) => one.key)
+      );
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "فشل جلب المعاينة.");
+    } finally {
+      setBusy(false);
+    }
+  }, [formId]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  function start() {
+    setStep("pick");
+    setOutcomes([]);
+    setError("");
+    setPlan(null);
+    setOpen(true);
+    void load();
+  }
+
+  async function send() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/delivery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ formId, carriers: picked, go: true })
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.error ?? "فشل الإرسال.");
+      }
+      setOutcomes(body.outcomes as Outcome[]);
+      setStep("done");
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "فشل الإرسال.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chosen = (plan?.carriers ?? []).filter((one) => picked.includes(one.key));
+  const total = chosen.reduce((sum, one) => sum + one.ready, 0);
+
+  return (
+    <>
+      <button className="crmBtn primary" onClick={start} type="button">
+        أرسلي لشركات التوصيل
+      </button>
+
+      {open &&
+        mounted &&
+        createPortal(
+          <div className="crmModalWrap" onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
+            <div className="crmModal">
+              {step === "pick" && (
+                <>
+                  <h3>لمين بدنا نبعت؟</h3>
+                  <p className="crmModalWho">
+                    {plan ? `دفعة ${plan.groupName}` : "عم نحسب…"}
+                  </p>
+
+                  {plan?.carriers.map((carrier) => (
+                    <label
+                      key={carrier.key}
+                      style={{
+                        display: "flex",
+                        gap: 10,
+                        alignItems: "flex-start",
+                        padding: "10px 0",
+                        borderTop: "1px solid var(--line)",
+                        opacity: carrier.configured ? 1 : 0.55
+                      }}
+                    >
+                      <input
+                        checked={picked.includes(carrier.key)}
+                        disabled={!carrier.configured || carrier.ready === 0}
+                        onChange={(event) =>
+                          setPicked((current) =>
+                            event.target.checked
+                              ? [...current, carrier.key]
+                              : current.filter((key) => key !== carrier.key)
+                          )
+                        }
+                        type="checkbox"
+                      />
+                      <span style={{ flex: 1 }}>
+                        <span style={{ display: "block", fontWeight: 600 }}>
+                          {carrier.label} — {carrier.ready} شحنة
+                        </span>
+                        <span className="crmRowDetail" style={{ display: "block" }}>
+                          {carrier.regions}
+                          {carrier.tally ? ` · ${carrier.tally}` : ""}
+                        </span>
+                        {carrier.done > 0 && (
+                          <span className="crmRowDetail" style={{ display: "block" }}>
+                            {carrier.done} انبعتوا من قبل — ما بينعاد إرسالهم
+                          </span>
+                        )}
+                        {!carrier.configured && (
+                          <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
+                            الاعتمادات مش مركّبة
+                          </span>
+                        )}
+                        {carrier.configured && ENV_NOTE[carrier.env] && (
+                          <span className="crmRowDetail" style={{ display: "block" }}>
+                            {ENV_NOTE[carrier.env]}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+
+                  {plan && plan.blocked.length > 0 && (
+                    <>
+                      <p className="crmModalWho" style={{ marginTop: 14, color: "var(--clay)" }}>
+                        {plan.blocked.length} موقوفين — ما بينبعتوا لحد ما ينتصلّحوا:
+                      </p>
+                      <ul className="crmModalList">
+                        {plan.blocked.slice(0, 8).map((row, at) => (
+                          <li key={at}>
+                            {row.name || "بلا اسم"} ({row.town || "بلا بلد"}) — {row.problems.join(" · ")}
+                          </li>
+                        ))}
+                        {plan.blocked.length > 8 && <li>و{plan.blocked.length - 8} غيرهم…</li>}
+                      </ul>
+                    </>
+                  )}
+
+                  {plan && plan.warnings.length > 0 && (
+                    <>
+                      <p className="crmModalWho" style={{ marginTop: 10 }}>
+                        {plan.warnings.length} عناوين بدها نظرة — بتنبعت زي ما هي:
+                      </p>
+                      <ul className="crmModalList">
+                        {plan.warnings.slice(0, 5).map((row) => (
+                          <li key={row.submissionId}>
+                            {row.name || "بلا اسم"} ({row.town}) — {row.notes.join(" · ")}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+
+                  {error && <p style={{ color: "var(--clay)", fontSize: 13 }}>{error}</p>}
+
+                  <div className="crmModalRow">
+                    <button
+                      className="crmBtn primary"
+                      disabled={busy || picked.length === 0 || total === 0}
+                      onClick={() => setStep("confirm")}
+                      type="button"
+                    >
+                      التالي
+                    </button>
+                    <button className="crmBtn quiet" onClick={() => setOpen(false)} type="button">
+                      إلغاء
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {step === "confirm" && (
+                <>
+                  <h3>تأكيد الإرسال</h3>
+                  <p className="crmModalWho">
+                    {total} شحنة بتنبعت هلق. أسماء وتلفونات وعناوين بتطلع لشركة برّا، وما في زر رجوع.
+                  </p>
+                  <ul className="crmModalList">
+                    {chosen.map((carrier) => (
+                      <li key={carrier.key}>
+                        {carrier.label} — {carrier.ready} شحنة
+                        {ENV_NOTE[carrier.env] ? ` · ${ENV_NOTE[carrier.env]}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {error && <p style={{ color: "var(--clay)", fontSize: 13 }}>{error}</p>}
+
+                  <div className="crmModalRow">
+                    <button className="crmBtn primary" disabled={busy} onClick={send} type="button">
+                      {busy ? "عم نبعت…" : `ابعتي ${total} شحنة`}
+                    </button>
+                    <button className="crmBtn quiet" disabled={busy} onClick={() => setStep("pick")} type="button">
+                      رجوع
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {step === "done" && (
+                <>
+                  <h3>انبعتت</h3>
+                  <ul className="crmModalList">
+                    {outcomes.map((one) => (
+                      <li key={one.carrier}>
+                        {one.label}: {one.sent} انبعتت
+                        {one.duplicates > 0 ? ` · ${one.duplicates} كانت مبعوتة` : ""}
+                        {one.failed.length > 0 ? ` · ${one.failed.length} فشلت` : ""}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {outcomes.some((one) => one.failed.length > 0) && (
+                    <>
+                      <p className="crmModalWho" style={{ color: "var(--clay)" }}>
+                        اللي فشلوا — بتقدري تعيدي الإرسال بعد ما ينتصلّحوا:
+                      </p>
+                      <ul className="crmModalList">
+                        {outcomes.flatMap((one) =>
+                          one.failed.map((row, at) => (
+                            <li key={`${one.carrier}-${at}`}>
+                              {row.name} ({row.town}) — {row.error}
+                            </li>
+                          ))
+                        )}
+                      </ul>
+                    </>
+                  )}
+
+                  <div className="crmModalRow">
+                    <button className="crmBtn primary" onClick={() => setOpen(false)} type="button">
+                      تمام
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}

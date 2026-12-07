@@ -4,6 +4,7 @@ import { getDataDir } from "./media-store";
 import { migrateAppEventTables } from "./afkar-app/schema";
 import { migrateJourneyTables } from "./journeys/schema";
 import { migrateFormTables, migrateHebrewNameColumns } from "./forms/schema";
+import { migrateDeliveryTables } from "./delivery/schema";
 import { migrateUserTables } from "./users/schema";
 import { migrateLabelColumns } from "./labels/schema";
 import {
@@ -157,6 +158,7 @@ export function getDb() {
     migrateAudioMessageType(db);
     migrateJourneyTables(db);
     migrateAppEventTables(db);
+    migrateDeliveryTables(db);
     migrateSendKeyColumn(db);
     migrateChatChannel(db);
     migrateFormTables(db);

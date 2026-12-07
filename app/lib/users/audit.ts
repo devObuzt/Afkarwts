@@ -42,7 +42,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "user.create": "إنشاء مستخدم",
   "user.update": "تعديل صلاحيات مستخدم",
   "user.password": "تغيير كلمة المرور",
-  "income.sync": "مزامنة الدخل"
+  "income.sync": "مزامنة الدخل",
+  "delivery.send": "إرسال دفعة لشركة توصيل"
 };
 
 export function recordAction(input: {
