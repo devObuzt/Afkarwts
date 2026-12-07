@@ -235,24 +235,17 @@ type ShipmentRow = { id: number; state: string; status_seq: number };
 /**
  * الشحنة اللي الإشعار بيحكي عنها.
  *
- * بتنلاقى بمعرّفنا أول إشي — هو اللي إحنا بعتناه وبيرجع فينا. وإذا
- * الشركة ولّدت معرّف من عندها، المطابقة على معرّفهم المحفوظ.
+ * 🔑 **المطابقة على معرّفهم أولاً** — لأنه **وحيد**، بينما معرّفنا
+ * (`afkar-<استمارة>-<تسجيل>`) صار بيتكرّر بين البيئتين: نفس الدفعة
+ * بتقدر تنبعت تجريبي وبعدها حقيقي، فبيصير سطرين شغّالين بنفس
+ * `order_id` والإشعار ما بيحمل البيئة. معرّفهم بيفصل بينهن بلا تخمين.
+ *
+ * وبالرجوع على معرّفنا، **الأولوية للسطر اللي لسّه بلا معرّف** —
+ * هاد هو سطر «ما منعرف» اللي الإشعار جاي يحلّه؛ السطر المحلول عندو
+ * معرّف أصلاً وما بينلاقى هون إلا لو ما ظبط التأشير.
  */
 function findShipment(provider: CarrierKey, event: InboundEvent): ShipmentRow | null {
   const db = getDb();
-
-  if (event.orderId) {
-    const byOrder = db
-      .prepare(
-        `SELECT id, state, status_seq FROM delivery_sends
-          WHERE provider = ? AND order_id = ? AND state <> 'failed'
-          ORDER BY id DESC LIMIT 1`
-      )
-      .get(provider, event.orderId) as ShipmentRow | undefined;
-    if (byOrder) {
-      return byOrder;
-    }
-  }
 
   if (event.remoteId) {
     const byRemote = db
@@ -264,6 +257,19 @@ function findShipment(provider: CarrierKey, event: InboundEvent): ShipmentRow | 
       .get(provider, event.remoteId) as ShipmentRow | undefined;
     if (byRemote) {
       return byRemote;
+    }
+  }
+
+  if (event.orderId) {
+    const byOrder = db
+      .prepare(
+        `SELECT id, state, status_seq FROM delivery_sends
+          WHERE provider = ? AND order_id = ? AND state <> 'failed'
+          ORDER BY (remote_id <> '') ASC, id DESC LIMIT 1`
+      )
+      .get(provider, event.orderId) as ShipmentRow | undefined;
+    if (byOrder) {
+      return byOrder;
     }
   }
 

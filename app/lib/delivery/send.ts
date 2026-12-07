@@ -30,22 +30,29 @@ type SentRow = {
   tracking: string;
   sent_at: string;
   state: string;
+  env: string;
 };
 
-/** الطلبيات المقفولة ضد الإعادة (ناجحة أو مجهولة) — المفتاح `provider:orderId`. */
+/**
+ * الطلبيات المقفولة ضد الإعادة (ناجحة أو مجهولة).
+ *
+ * 🔴 **المفتاح فيه البيئة** — `provider:env:orderId`. إرسال على
+ * المفتاح التجريبي ما بيقفل الإرسال الحقيقي: لو قفله، بتبدّل للمفتاح
+ * الحقيقي وبتكبس «ابعتي» وبتطلعلك «انبعتوا من قبل» وولا صندوق بيوصل.
+ */
 function alreadySent(formId: number) {
   // 🔑 «ما منعرف» بتنحسب مبعوتة هون كمان: هي مقفولة ضد الإعادة، فلازم
   // ما تطلع «جاهزة» بالشاشة وتغرّي بكبسة تانية.
   const rows = getDb()
     .prepare(
-      `SELECT provider, order_id, remote_id, tracking, sent_at, state
+      `SELECT provider, order_id, remote_id, tracking, sent_at, state, env
          FROM delivery_sends WHERE form_id = ? AND state <> 'failed'`
     )
     .all(formId) as SentRow[];
 
   const map = new Map<string, SentRow>();
   for (const row of rows) {
-    map.set(`${row.provider}:${row.order_id}`, row);
+    map.set(`${row.provider}:${row.env}:${row.order_id}`, row);
   }
   return map;
 }
@@ -91,8 +98,9 @@ export function deliveryPlan(formId: number): DeliveryPlan | null {
   const sent = alreadySent(formId);
 
   const carriers = (Object.keys(CARRIERS) as CarrierKey[]).map((key) => {
+    const env = key === "shad1" ? shad1KeyEnv() : "unknown";
     const all = ready.get(key) ?? [];
-    const held = (parcel: Parcel) => sent.get(`${key}:${parcel.orderId}`);
+    const held = (parcel: Parcel) => sent.get(`${key}:${env}:${parcel.orderId}`);
     const done = all.filter((parcel) => held(parcel)?.state === "sent");
     const unresolved = all.filter((parcel) => held(parcel)?.state === "unknown");
     const fresh = all.filter((parcel) => held(parcel) === undefined);
@@ -101,7 +109,7 @@ export function deliveryPlan(formId: number): DeliveryPlan | null {
       label: CARRIERS[key].label,
       regions: carrierRegions(key),
       configured: CLIENTS[key].configured(),
-      env: key === "shad1" ? shad1KeyEnv() : "unknown",
+      env,
       ready: fresh,
       done,
       unresolved,

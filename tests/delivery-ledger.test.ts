@@ -49,6 +49,39 @@ test("نفس الطلبية بتنبعت لشركتين مختلفتين — ا�
   assert.deepEqual(rows.map((row) => row.provider), ["roadfn", "shad1"]);
 });
 
+/**
+ * 🔴 **الفحص اللي كان ناقص لحد 07.12.2026.**
+ *
+ * المفتاح التجريبي شغّال عنا هلق والحقيقي (`shad1_live_`) بيوصل بعد
+ * ما شدوان تراجع الحساب. فلو السجل ما بيفرّق بين البيئتين: وسام
+ * بيبعت الدفعة على التجريبي، بعدين منبدّل للمفتاح الحقيقي، وبيكبس
+ * «ابعتي» — والفهرس بيرفض كل طلبية وبتطلعله «انبعتوا من قبل» وولا
+ * صندوق بيوصل. والعطل بينكشف **يوم التوصيل**.
+ */
+test("🔴 إرسال تجريبي ما بيقفل الإرسال الحقيقي", async () => {
+  const { getDb } = await import("@/app/lib/db");
+  const db = getDb();
+
+  const send = (env: string) =>
+    db
+      .prepare(
+        `INSERT INTO delivery_sends (form_id, submission_id, provider, order_id, state, env)
+         VALUES (11, 777, 'shad1', 'afkar-11-777', 'sent', ?)`
+      )
+      .run(env);
+
+  send("test");
+  send("live");
+
+  const rows = db
+    .prepare(`SELECT env FROM delivery_sends WHERE order_id = 'afkar-11-777' ORDER BY env`)
+    .all() as Array<{ env: string }>;
+  assert.deepEqual(rows.map((row) => row.env), ["live", "test"]);
+
+  // وبنفس البيئة بيضل مقفول.
+  assert.throws(() => send("live"), /UNIQUE|constraint/i, "التكرار بنفس البيئة لازم ينرفض");
+});
+
 test("🔑 اللي فشل بيقدر ينعاد — الفهرس جزئي على الناجح وبس", async () => {
   const { getDb } = await import("@/app/lib/db");
   const db = getDb();

@@ -59,8 +59,14 @@ export function migrateDeliveryTables(db: DatabaseSync) {
 
   db.exec(`
     -- بيغطّي الناجح و«ما منعرف»: الاتنين بيقفلوا إعادة الإرسال.
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_open_once
-      ON delivery_sends(provider, order_id) WHERE state <> 'failed';
+    --
+    -- 🔴 **والبيئة جزء من المفتاح.** بلاها، إرسال تجريبي بيقفل الإرسال
+    -- الحقيقي لنفس الدفعة **للأبد**: المعرّف ثابت لكل منتسبة
+    -- (afkar-<استمارة>-<تسجيل>)، فلو انبعتت على المفتاح التجريبي
+    -- وبعدين بدّلنا للحقيقي، الفهرس بيرفضها وبتبيّن «انبعتت من قبل»
+    -- وولا صندوق بيطلع. وهاد بينكشف يوم التوصيل مش قبله.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_open_once_env
+      ON delivery_sends(provider, env, order_id) WHERE state <> 'failed';
 
     CREATE INDEX IF NOT EXISTS idx_delivery_form ON delivery_sends(form_id, provider, state);
 
@@ -92,9 +98,11 @@ export function migrateDeliveryTables(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_delivery_events_order ON delivery_events(provider, order_id);
   `);
 
-  // الفهرس القديم كان بيغطّي `sent` وبس — فوجوده معناه إنّ «ما منعرف»
-  // بتمرق. بينشال بعد ما ينزل الجديد.
+  // الفهارس القديمة بينشالوا بعد ما ينزل الجديد: الأول كان بيغطّي
+  // `sent` وبس (فـ«ما منعرف» بتمرق)، والتاني كان بلا بيئة (فالتجريبي
+  // بيقفل الحقيقي).
   db.exec("DROP INDEX IF EXISTS idx_delivery_sent_once");
+  db.exec("DROP INDEX IF EXISTS idx_delivery_open_once");
 }
 
 /** عمود بينضاف لما يكون ناقص — تشغيله مرتين ما بيضرّ. */
@@ -123,6 +131,7 @@ function widenDeliveryStates(db: DatabaseSync) {
   db.exec(`
     DROP INDEX IF EXISTS idx_delivery_sent_once;
     DROP INDEX IF EXISTS idx_delivery_open_once;
+    DROP INDEX IF EXISTS idx_delivery_open_once_env;
     DROP INDEX IF EXISTS idx_delivery_form;
 
     ALTER TABLE delivery_sends RENAME TO delivery_sends_old;
