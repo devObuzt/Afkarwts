@@ -172,7 +172,8 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
       ok: false,
       error: error instanceof Error ? error.message : "فشل جلب المناطق.",
       payload: {},
-      retriable: true
+      // ولا طلب إنشاء انفتح — الفشل كان على جلب المناطق قبله.
+      created: "no"
     };
   }
 
@@ -183,7 +184,8 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
       ok: false,
       error: `«${parcel.town}» ما إلها منطقة عند رود فينيتي — بدها مطابقة يدوية.`,
       payload: { town: parcel.town },
-      retriable: false
+      // انوقفت عندنا قبل أي اتصال.
+      created: "no"
     };
   }
 
@@ -209,7 +211,14 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
     });
 
     if (status < 200 || status >= 300) {
-      return { ok: false, error: `رود فينيتي ردّت ${status}.`, payload, retriable: status >= 500 };
+      // 🔴 4xx = رفضوها، فأكيد ما انعملت. 5xx = ممكن تكون انعملت
+      // وفشل الرد — وما إلهم حماية تكرار، فالإعادة بتعمل شحنة تانية.
+      return {
+        ok: false,
+        error: `رود فينيتي ردّت ${status}.`,
+        payload,
+        created: status >= 500 ? "maybe" : "no"
+      };
     }
 
     const result = (body ?? {}) as Json;
@@ -222,14 +231,16 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
       payload
     };
   } catch (error) {
-    // 🔴 المهلة هون **مش** إذن لإعادة محاولة عمياء: الشحنة ممكن تكون
-    // انعملت والرد ضاع. السجل بيعلّم فشل، والإعادة بدها نظر إنسان
-    // ومعها بحث بالـBarcode.
+    // 🔴 المهلة هون **مش** إذن لإعادة محاولة: الشحنة ممكن تكون انعملت
+    // والرد ضاع، وما إلهم حماية تكرار — فإعادة عمياء = صندوقين
+    // وفاتورة مضاعفة. بتنكتب «ما منعرف» وبتضل مقفولة لحد ما حدا يفحص
+    // بـ`GetShipmentsDetails?Barcode=` تبع `ShipmentTrackingNo` اللي
+    // بعتناه.
     return {
       ok: false,
       error: error instanceof Error ? error.message : "انقطاع بالاتصال.",
       payload,
-      retriable: false
+      created: "maybe"
     };
   }
 }

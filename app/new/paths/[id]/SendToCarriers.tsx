@@ -23,6 +23,7 @@ type CarrierView = {
   env: string;
   ready: number;
   done: number;
+  unresolved: Array<{ name: string; town: string; orderId: string }>;
   tally: string;
 };
 
@@ -39,6 +40,7 @@ type Outcome = {
   sent: number;
   duplicates: number;
   failed: Array<{ name: string; town: string; error: string }>;
+  unknown: Array<{ name: string; town: string; orderId: string; error: string }>;
 };
 
 const ENV_NOTE: Record<string, string> = {
@@ -181,6 +183,11 @@ export function SendToCarriers({ formId }: { formId: number }) {
                             {carrier.done} انبعتوا من قبل — ما بينعاد إرسالهم
                           </span>
                         )}
+                        {carrier.unresolved.length > 0 && (
+                          <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
+                            {carrier.unresolved.length} نتيجتهم مجهولة — مقفولين لحد ما تفحصيهم عند الشركة
+                          </span>
+                        )}
                         {!carrier.configured && (
                           <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
                             الاعتمادات مش مركّبة
@@ -281,9 +288,28 @@ export function SendToCarriers({ formId }: { formId: number }) {
                         {one.label}: {one.sent} انبعتت
                         {one.duplicates > 0 ? ` · ${one.duplicates} كانت مبعوتة` : ""}
                         {one.failed.length > 0 ? ` · ${one.failed.length} فشلت` : ""}
+                        {one.unknown.length > 0 ? ` · ${one.unknown.length} نتيجتهم مجهولة` : ""}
                       </li>
                     ))}
                   </ul>
+
+                  {outcomes.some((one) => one.unknown.length > 0) && (
+                    <>
+                      <p className="crmModalWho" style={{ color: "var(--clay)" }}>
+                        🔴 نتيجتهم مجهولة — الشحنة ممكن تكون انعملت والرد ضاع. ما بينعاد إرسالهم
+                        لحد ما تفحصيهم عند الشركة بالمعرّف:
+                      </p>
+                      <ul className="crmModalList">
+                        {outcomes.flatMap((one) =>
+                          one.unknown.map((row) => (
+                            <li key={`${one.carrier}-${row.orderId}`}>
+                              {row.name} ({row.town}) — <code>{row.orderId}</code> — {row.error}
+                            </li>
+                          ))
+                        )}
+                      </ul>
+                    </>
+                  )}
 
                   {outcomes.some((one) => one.failed.length > 0) && (
                     <>

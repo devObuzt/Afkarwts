@@ -82,9 +82,22 @@ export async function shad1Ping() {
   };
 }
 
+/**
+ * نتيجة محاولة إرسال وحدة.
+ *
+ * 🔑 **`created` هو السؤال الحاسم عند الفشل: هل الشحنة ممكن تكون
+ * انعملت؟** مش «هل نعيد المحاولة؟» — لأن إعادة المحاولة بتكون آمنة
+ * لسبب تاني تماماً (إنّ الشركة بتتعرّف على التكرار). خلط السؤالين
+ * هو اللي فتح باب الصندوقين بأول نسخة.
+ *
+ * - `"no"` — أكيد ما انعملت، أو الشركة بتتعرّف على التكرار فإعادة
+ *   الإرسال بنفس المعرّف ما بتعمل شحنة تانية. بينفتح للإعادة.
+ * - `"maybe"` — ممكن تكون انعملت والرد ضاع. بيضل مقفول لحد ما يفحصها
+ *   إنسان عندهم.
+ */
 export type CarrierSend =
   | { ok: true; remoteId: string; tracking: string; duplicate: boolean; payload: Json }
-  | { ok: false; error: string; payload: Json; retriable: boolean };
+  | { ok: false; error: string; payload: Json; created: "no" | "maybe" };
 
 export async function shad1Send(parcel: Parcel): Promise<CarrierSend> {
   const payload: Json = {
@@ -114,8 +127,12 @@ export async function shad1Send(parcel: Parcel): Promise<CarrierSend> {
     ok: false,
     error: errorText(body, status),
     payload,
-    // دليلهم: إعادة المحاولة على المهلة و429 و5xx وبس، بنفس المعرّف.
-    retriable: status === 429 || status >= 500
+    // 🔑 عند شدوان الإعادة آمنة **دايماً** بنفس `order_id`: إذا كانت
+    // الطلبية انعملت فعلاً والرد ضاع، الإعادة بترجّع نفس
+    // `package_id` مع `duplicate: true` بدل ما تعمل شحنة تانية
+    // (انفحص على بيئتهم 07.12.2026). فحتى المهلة ما بتخلّي الحالة
+    // «ما منعرف» — السجل بينصلّح لحاله بالإعادة.
+    created: "no"
   };
 }
 

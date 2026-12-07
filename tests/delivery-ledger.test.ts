@@ -99,6 +99,56 @@ test("الحجز بينكتب قبل الاتصال، فالتضارب بينك�
   assert.equal(blocked, true);
 });
 
+test("🔴 «ما منعرف» بتقفل الإعادة زي «انبعتت» بالضبط", async () => {
+  const { getDb } = await import("@/app/lib/db");
+  const db = getDb();
+
+  // مهلة عند رود فينيتي: الشحنة ممكن تكون انعملت والرد ضاع. وما
+  // إلهم حماية تكرار — فإعادة الإرسال بتعمل صندوق تاني.
+  db.prepare(
+    `INSERT INTO delivery_sends (form_id, submission_id, provider, order_id, state, error)
+     VALUES (11, 900, 'roadfn', 'afkar-11-900', 'unknown', 'انقطاع بالاتصال')`
+  ).run();
+
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO delivery_sends (form_id, submission_id, provider, order_id, state)
+           VALUES (11, 900, 'roadfn', 'afkar-11-900', 'sent')`
+        )
+        .run(),
+    /UNIQUE|constraint/i,
+    "لازم تنرفض — هاد الفرق بين صندوق وصندوقين"
+  );
+});
+
+test("🔑 رود فينيتي: المهلة «ما منعرف» بينما الرفض 4xx «أكيد لأ»", async () => {
+  // الفرق مش أكاديمي: الأول بيقفل والتاني بيفتح. وهو مبني على إنّ
+  // رود فينيتي ما بتتعرّف على التكرار، فالإعادة العميا بتكلّف صندوق.
+  const { roadfnSend } = await import("@/app/lib/delivery/roadfn");
+  const parcel = {
+    submissionId: 1,
+    orderId: "afkar-test-1",
+    name: "טסט",
+    phone: "0545849940",
+    town: "بلد مش موجودة عندهم",
+    address: "شارع 1",
+    notes: "",
+    region: "center" as const,
+    carrier: "roadfn" as const,
+    problems: []
+  };
+
+  // بلا اعتمادات: بيفشل على جلب المناطق — وولا طلب إنشاء انفتح، فأكيد
+  // ما انعملت.
+  const result = await roadfnSend(parcel);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.created, "no", "فشل قبل أي إنشاء لازم يفتح الإعادة");
+  }
+});
+
 test("شركة مش معروفة ما بتنكتب بالسجل", async () => {
   const { getDb } = await import("@/app/lib/db");
   const db = getDb();

@@ -22,14 +22,23 @@ const CLIENTS: Record<CarrierKey, Client> = {
   roadfn: { configured: roadfnConfigured, send: roadfnSend }
 };
 
-type SentRow = { provider: string; order_id: string; remote_id: string; tracking: string; sent_at: string };
+type SentRow = {
+  provider: string;
+  order_id: string;
+  remote_id: string;
+  tracking: string;
+  sent_at: string;
+  state: string;
+};
 
-/** الطلبيات اللي انبعتت من قبل بنجاح — المفتاح `provider:orderId`. */
+/** الطلبيات المقفولة ضد الإعادة (ناجحة أو مجهولة) — المفتاح `provider:orderId`. */
 function alreadySent(formId: number) {
+  // 🔑 «ما منعرف» بتنحسب مبعوتة هون كمان: هي مقفولة ضد الإعادة، فلازم
+  // ما تطلع «جاهزة» بالشاشة وتغرّي بكبسة تانية.
   const rows = getDb()
     .prepare(
-      `SELECT provider, order_id, remote_id, tracking, sent_at
-         FROM delivery_sends WHERE form_id = ? AND state = 'sent'`
+      `SELECT provider, order_id, remote_id, tracking, sent_at, state
+         FROM delivery_sends WHERE form_id = ? AND state <> 'failed'`
     )
     .all(formId) as SentRow[];
 
@@ -48,8 +57,13 @@ export type CarrierPlan = {
   env: string;
   /** جاهزين للإرسال: ما إلهم مشاكل وما انبعتوا من قبل. */
   ready: Parcel[];
-  /** انبعتوا من قبل — ما بينعاد إرسالهم. */
+  /** انبعتوا بنجاح من قبل — ما بينعاد إرسالهم. */
   done: Parcel[];
+  /**
+   * 🔴 مبعوتين بنتيجة مجهولة. مقفولين ضد الإعادة بالمقصود — بدهم
+   * فحص عند الشركة قبل أي قرار، مش كبسة تانية.
+   */
+  unresolved: Parcel[];
   tally: string;
 };
 
@@ -75,8 +89,10 @@ export function deliveryPlan(formId: number): DeliveryPlan | null {
 
   const carriers = (Object.keys(CARRIERS) as CarrierKey[]).map((key) => {
     const all = ready.get(key) ?? [];
-    const done = all.filter((parcel) => sent.has(`${key}:${parcel.orderId}`));
-    const fresh = all.filter((parcel) => !sent.has(`${key}:${parcel.orderId}`));
+    const held = (parcel: Parcel) => sent.get(`${key}:${parcel.orderId}`);
+    const done = all.filter((parcel) => held(parcel)?.state === "sent");
+    const unresolved = all.filter((parcel) => held(parcel)?.state === "unknown");
+    const fresh = all.filter((parcel) => held(parcel) === undefined);
     return {
       key,
       label: CARRIERS[key].label,
@@ -85,6 +101,7 @@ export function deliveryPlan(formId: number): DeliveryPlan | null {
       env: key === "shad1" ? shad1KeyEnv() : "unknown",
       ready: fresh,
       done,
+      unresolved,
       tally: regionTally(fresh)
     };
   });
@@ -130,7 +147,13 @@ export type SendOutcome = {
   label: string;
   sent: number;
   duplicates: number;
+  /** أكيد ما انعملت — بتقدر تنعاد بعد التصليح. */
   failed: Array<{ name: string; town: string; error: string }>;
+  /**
+   * 🔴 ما منعرف إذا انعملت. مقفولة ضد الإعادة بالمقصود، وبدها حدا
+   * يفحصها عند الشركة بالـ`ShipmentTrackingNo` قبل أي قرار.
+   */
+  unknown: Array<{ name: string; town: string; orderId: string; error: string }>;
 };
 
 /**
@@ -140,6 +163,12 @@ export type SendOutcome = {
  * انحسبت قبل شوي؛ لو جلسة تانية بعتت بنفس اللحظة، الخطة بتكون
  * قديمة. فالسطر بينكتب **قبل** الاتصال — والفهرس الفريد الجزئي هو
  * اللي بيرفض التاني، فالتضارب بينكسر عند القاعدة مش عند الشركة.
+ *
+ * 🔑 **وعند الفشل الحالة بتتحدّد من `created` مش من «فشلت».** فشل
+ * بنتيجة مجهولة بينكتب `unknown` وبيضل **مقفول** ضد الإعادة. أول
+ * نسخة كانت بتكتب `failed` على كل فشل، والـ`failed` بتفتح الفهرس —
+ * فمهلة وحدة عند رود فينيتي كانت تكفي عشان الكبسة التانية تعمل
+ * صندوق تاني لنفس المرأة. وهاد بالضبط اللي السجل موجود يمنعه.
  */
 export async function sendToCarriers(options: {
   formId: number;
@@ -162,12 +191,20 @@ export async function sendToCarriers(options: {
         label: CARRIERS[key].label,
         sent: 0,
         duplicates: 0,
-        failed: [{ name: "—", town: "—", error: "الاعتمادات مش مركّبة" }]
+        failed: [{ name: "—", town: "—", error: "الاعتمادات مش مركّبة" }],
+        unknown: []
       });
       continue;
     }
 
-    const outcome: SendOutcome = { carrier: key, label: carrier.label, sent: 0, duplicates: 0, failed: [] };
+    const outcome: SendOutcome = {
+      carrier: key,
+      label: carrier.label,
+      sent: 0,
+      duplicates: 0,
+      failed: [],
+      unknown: []
+    };
 
     for (const parcel of carrier.ready) {
       // الحجز: السطر بينكتب أول إشي. لو جلسة تانية حجزته، الفهرس
@@ -197,12 +234,24 @@ export async function sendToCarriers(options: {
         continue;
       }
 
-      // فشلت: السطر بينزل لـfailed، فالفهرس الجزئي بيفتح الإعادة.
+      // فشلت. الحالة من `created`: «أكيد ما انعملت» بتفتح الإعادة،
+      // و«ممكن انعملت» بتضل مقفولة لحد ما يفحصها إنسان.
+      const state = result.created === "maybe" ? "unknown" : "failed";
       db.prepare(
-        `UPDATE delivery_sends SET state = 'failed', error = ?, payload = ?
+        `UPDATE delivery_sends SET state = ?, error = ?, payload = ?
           WHERE provider = ? AND order_id = ? AND state = 'sent'`
-      ).run(result.error, JSON.stringify(result.payload), key, parcel.orderId);
-      outcome.failed.push({ name: parcel.name, town: parcel.town, error: result.error });
+      ).run(state, result.error, JSON.stringify(result.payload), key, parcel.orderId);
+
+      if (state === "unknown") {
+        outcome.unknown.push({
+          name: parcel.name,
+          town: parcel.town,
+          orderId: parcel.orderId,
+          error: result.error
+        });
+      } else {
+        outcome.failed.push({ name: parcel.name, town: parcel.town, error: result.error });
+      }
     }
 
     outcomes.push(outcome);

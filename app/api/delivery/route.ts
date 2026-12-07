@@ -67,6 +67,11 @@ export async function GET(request: Request) {
       env: carrier.env,
       ready: carrier.ready.length,
       done: carrier.done.length,
+      unresolved: carrier.unresolved.map((parcel) => ({
+        name: parcel.name,
+        town: parcel.town,
+        orderId: parcel.orderId
+      })),
       tally: carrier.tally
     })),
     blocked: plan.blocked.map((row) => ({
