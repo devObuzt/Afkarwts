@@ -149,8 +149,14 @@ export function SendToCarriers({ formId }: { formId: number }) {
       {open &&
         mounted &&
         createPortal(
-          <div className="crmModalWrap" onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
-            <div className="crmModal">
+          /* 🔴 الغلاف `crm` إجباري هون: البورتال بينزل على `document.body`
+             يعني **برّا** غلاف `.crm`، وكل قواعد النافذة مكتوبة
+             `.crm .crmModal…`. بلاه النافذة بتنفتح فعلاً بس بلا ولا
+             ستايل — بتنرسم بآخر الصفحة بلا `position: fixed` فما
+             بتبيّن، والكبسة بتبيّن «ما بتتجاوب». */
+          <div className="crm crmPortal">
+            <div className="crmModalWrap" onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
+              <div aria-modal="true" className="crmModal" onClick={(event) => event.stopPropagation()} role="dialog">
               {step === "pick" && (
                 <>
                   <h3>لمين بدنا نبعت؟</h3>
@@ -355,6 +361,7 @@ export function SendToCarriers({ formId }: { formId: number }) {
                   </div>
                 </>
               )}
+              </div>
             </div>
           </div>,
           document.body
