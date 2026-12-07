@@ -7,6 +7,7 @@ const publicPrefixes = [
   "/terms",
   "/api/auth/login",
   "/api/webhook/whatsapp",
+  "/api/webhook/delivery",
   // The registration form is meant to be opened by people who have no login.
   "/f",
   "/api/f",

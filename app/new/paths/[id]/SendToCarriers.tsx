@@ -24,6 +24,7 @@ type CarrierView = {
   ready: number;
   done: number;
   unresolved: Array<{ name: string; town: string; orderId: string }>;
+  statuses: Array<{ status: string; n: number }>;
   tally: string;
 };
 
@@ -41,6 +42,17 @@ type Outcome = {
   duplicates: number;
   failed: Array<{ name: string; town: string; error: string }>;
   unknown: Array<{ name: string; town: string; orderId: string; error: string }>;
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  waiting: "بانتظار الاستلام",
+  picked_up: "انستلمت من المحل",
+  in_storage: "بالمخزن",
+  on_the_way: "بالطريق",
+  delivered: "انسلّمت",
+  postponed: "انتأجّلت",
+  failed: "فشل التسليم",
+  cancelled: "انلغت"
 };
 
 const ENV_NOTE: Record<string, string> = {
@@ -181,6 +193,14 @@ export function SendToCarriers({ formId }: { formId: number }) {
                         {carrier.done > 0 && (
                           <span className="crmRowDetail" style={{ display: "block" }}>
                             {carrier.done} انبعتوا من قبل — ما بينعاد إرسالهم
+                          </span>
+                        )}
+                        {carrier.statuses.length > 0 && (
+                          <span className="crmRowDetail" style={{ display: "block" }}>
+                            وصلنا من الشركة:{" "}
+                            {carrier.statuses
+                              .map((row) => `${STATUS_LABEL[row.status] ?? row.status} ${row.n}`)
+                              .join(" · ")}
                           </span>
                         )}
                         {carrier.unresolved.length > 0 && (

@@ -3,6 +3,7 @@ import { CARRIERS, carrierRegions, type CarrierKey } from "./carriers";
 import { groupByCarrier, planParcels, regionTally, type Parcel } from "./parcels";
 import { shad1Configured, shad1KeyEnv, shad1Ping, shad1Send, type CarrierSend } from "./shad1";
 import { roadfnConfigured, roadfnPing, roadfnSend } from "./roadfn";
+import { statusTally } from "./inbound";
 
 /**
  * إرسال الدفعة لشركات التوصيل.
@@ -64,6 +65,8 @@ export type CarrierPlan = {
    * فحص عند الشركة قبل أي قرار، مش كبسة تانية.
    */
   unresolved: Parcel[];
+  /** آخر حالة وصلت من الشركة لكل شحنة، مجمّعة. */
+  statuses: Array<{ status: string; n: number }>;
   tally: string;
 };
 
@@ -102,6 +105,7 @@ export function deliveryPlan(formId: number): DeliveryPlan | null {
       ready: fresh,
       done,
       unresolved,
+      statuses: statusTally(formId, key),
       tally: regionTally(fresh)
     };
   });

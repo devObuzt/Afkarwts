@@ -48,17 +48,62 @@ export function migrateDeliveryTables(db: DatabaseSync) {
 
   widenDeliveryStates(db);
 
+  addColumn(db, "status", "TEXT NOT NULL DEFAULT ''");
+  addColumn(db, "status_note", "TEXT NOT NULL DEFAULT ''");
+  addColumn(db, "status_at", "TEXT NOT NULL DEFAULT ''");
+  // 🔑 حاجز الترتيب. الحالات بتوصل **مش بالترتيب** — شدوان بتقولها
+  // نصّاً بدليلها، ونفس الإشي صار معنا على ميتا (وصلت «delivered»
+  // قبل «sent»). فبلا الحاجز، إشعار قديم متأخّر بيرجّع الشحنة
+  // لحالة سابقة وبتبيّن «بالطريق» بعد ما انسلّمت.
+  addColumn(db, "status_seq", "INTEGER NOT NULL DEFAULT 0");
+
   db.exec(`
     -- بيغطّي الناجح و«ما منعرف»: الاتنين بيقفلوا إعادة الإرسال.
     CREATE UNIQUE INDEX IF NOT EXISTS idx_delivery_open_once
       ON delivery_sends(provider, order_id) WHERE state <> 'failed';
 
     CREATE INDEX IF NOT EXISTS idx_delivery_form ON delivery_sends(form_id, provider, state);
+
+    -- الإشعارات اللي وصلت، خام.
+    --
+    -- 🔑 **UNIQUE(provider, event_key) هو كل الحماية من التكرار.**
+    -- الشركتين بتبعتوا at-least-once: شدوان بتعيد لـ8 مرات على
+    -- ساعات، ورود فينيتي **بلا حد نهائي للمحاولات** (كل 5 ثم 10 ثم
+    -- 15… لـ60 دقيقة). فنفس الإشعار بيوصل أكتر من مرة، ولازم
+    -- التاني يرد نجاح بلا ما يعمل إشي — وإلا بيضلوا يعيدوا للأبد.
+    CREATE TABLE IF NOT EXISTS delivery_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL CHECK (provider IN ('shad1', 'roadfn')),
+      event_key TEXT NOT NULL,
+      event_type TEXT NOT NULL DEFAULT '',
+      order_id TEXT NOT NULL DEFAULT '',
+      remote_id TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT '',
+      seq INTEGER NOT NULL DEFAULT 0,
+      -- انطبّقت على الشحنة، أو انوصلت ومرقت (قديمة بالترتيب / ما
+      -- لقينا شحنتها). الخام بيضل محفوظ بالحالتين.
+      applied INTEGER NOT NULL DEFAULT 0,
+      skipped_why TEXT NOT NULL DEFAULT '',
+      payload TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (provider, event_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_delivery_events_order ON delivery_events(provider, order_id);
   `);
 
   // الفهرس القديم كان بيغطّي `sent` وبس — فوجوده معناه إنّ «ما منعرف»
   // بتمرق. بينشال بعد ما ينزل الجديد.
   db.exec("DROP INDEX IF EXISTS idx_delivery_sent_once");
+}
+
+/** عمود بينضاف لما يكون ناقص — تشغيله مرتين ما بيضرّ. */
+function addColumn(db: DatabaseSync, name: string, definition: string) {
+  const columns = db.prepare("PRAGMA table_info(delivery_sends)").all() as Array<{ name: string }>;
+  if (columns.some((column) => column.name === name)) {
+    return;
+  }
+  db.exec(`ALTER TABLE delivery_sends ADD COLUMN ${name} ${definition}`);
 }
 
 /**

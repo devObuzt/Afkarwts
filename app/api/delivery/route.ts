@@ -72,7 +72,8 @@ export async function GET(request: Request) {
         town: parcel.town,
         orderId: parcel.orderId
       })),
-      tally: carrier.tally
+      tally: carrier.tally,
+      statuses: carrier.statuses
     })),
     blocked: plan.blocked.map((row) => ({
       name: row.parcel.name,
