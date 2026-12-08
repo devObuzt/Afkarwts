@@ -3723,3 +3723,161 @@ body.resizingCol {
   min-height: 0;
   font-size: 12.5px;
 }
+
+/* ===== بوب-أب «لمين بدنا نبعت؟» — كرت لكل شركة توصيل =====
+   🔴 الصندوق كان بياخد عرض الصف كامل والنص بينحشر بعمود رفيع، لأنّ
+   `globals.css` بيعطي كل `input` عرض 100%. انصلح هناك بالأصل
+   (`input[type="checkbox"]`)، وهون التخطيط. */
+.crm .dlvCard {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.crm .dlvCard.still {
+  cursor: default;
+}
+
+.crm .dlvCard.on {
+  border-color: var(--sage);
+  box-shadow: inset 0 0 0 1px var(--sage);
+}
+
+.crm .dlvCard.off {
+  cursor: not-allowed;
+  background: var(--paper);
+  opacity: 0.7;
+}
+
+.crm .dlvCard input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--forest);
+}
+
+.crm .dlvBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.crm .dlvHead {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.crm .dlvName {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* العدد هو سبب الشاشة — بيقعد بطرف السطر وبيُقرا لحاله. */
+.crm .dlvCount {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.crm .dlvChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crm .dlvChip {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.crm .dlvChip b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.crm .dlvBadge {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.crm .dlvBadge.live {
+  background: var(--forest);
+  color: #ffffff;
+}
+
+.crm .dlvBadge.warn {
+  background: var(--peach);
+  color: #7a3f1c;
+}
+
+.crm .dlvBadge.off {
+  background: var(--line-soft);
+  color: var(--faint);
+}
+
+.crm .dlvNote {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.crm .dlvNote.warn {
+  color: var(--clay);
+}
+
+/* القوائم الجانبية بالبوب-أب (موقوفين · عناوين بدها نظرة): صندوق
+   مفصول وبسقف ارتفاع — 40 سطر موقوف كان بيمدّد النافذة لحد ما
+   تختفي كبسة «التالي» تحت. */
+.crm .dlvAside {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.crm .dlvAside.stop {
+  border-color: var(--clay);
+}
+
+.crm .dlvAsideHead {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.crm .dlvAside.stop .dlvAsideHead {
+  color: var(--clay);
+}
+
+.crm .dlvAsideList {
+  max-height: 150px;
+  margin: 0;
+  padding-inline-start: 18px;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}

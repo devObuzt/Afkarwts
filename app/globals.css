@@ -59,6 +59,21 @@ select {
   width: 100%;
 }
 
+/* 🔴 **صندوق التعليم والراديو برّا ستايل الحقول.** القاعدة فوق بتعطي كل
+   `input` عرض 100% وحشوة وإطار — وعلى صندوق تعليم بيصير مستطيل
+   بعرض الصف كامل والنص بينحشر بعمود رفيع جنبه. انكشف على بوب-اب
+   «لمين بدنا نبعت؟» 08.12.2026، وكان مستور بكل مكان ثاني بتجاوز
+   محلي (`.checkboxRow input`، `.inlineCheck input`…). */
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
 input:focus,
 textarea:focus,
 select:focus {

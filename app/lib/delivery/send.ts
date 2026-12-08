@@ -74,7 +74,7 @@ export type CarrierPlan = {
   unresolved: Parcel[];
   /** آخر حالة وصلت من الشركة لكل شحنة، مجمّعة. */
   statuses: Array<{ status: string; n: number }>;
-  tally: string;
+  tally: Array<{ label: string; n: number }>;
 };
 
 export type DeliveryPlan = {

@@ -213,7 +213,12 @@ export function groupByCarrier(plan: ParcelPlan) {
   return { ready, blocked };
 }
 
-/** «الشمال 22 · المركز 9» — سطر بيوصف شغل شركة وحدة. */
+/**
+ * شغل شركة وحدة مفصول على المناطق — `[{ label: "الشمال", n: 22 }, …]`.
+ *
+ * بترجّع قايمة مش سطر مركون: الشاشة بتعرضهن شرايح، والركن
+ * بـ`·` كان بيجبرنا نفكّ النص من جديد عند العرض.
+ */
 export function regionTally(parcels: Parcel[]) {
   const tally = new Map<Region, number>();
   for (const parcel of parcels) {
@@ -221,5 +226,5 @@ export function regionTally(parcels: Parcel[]) {
       tally.set(parcel.region, (tally.get(parcel.region) ?? 0) + 1);
     }
   }
-  return [...tally].map(([region, count]) => `${REGION_LABEL[region]} ${count}`).join(" · ");
+  return [...tally].map(([region, n]) => ({ label: REGION_LABEL[region], n }));
 }

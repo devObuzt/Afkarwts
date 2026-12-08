@@ -25,7 +25,7 @@ type CarrierView = {
   done: number;
   unresolved: Array<{ name: string; town: string; orderId: string }>;
   statuses: Array<{ status: string; n: number }>;
-  tally: string;
+  tally: Array<{ label: string; n: number }>;
 };
 
 type Plan = {
@@ -55,12 +55,25 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "انلغت"
 };
 
-const ENV_NOTE: Record<string, string> = {
-  test: "بيئة تجريبية — الشحنات ما بتوصل حدا",
-  live: "بيئة حقيقية — الشحنات بتوصل فعلاً",
-  missing: "المفتاح مش مركّب",
-  unknown: ""
+/**
+ * شارة البيئة — **لون مش سطر رمادي تاني.**
+ *
+ * الفرق بين «الشحنات ما بتوصل حدا» و«بتوصل فعلاً» هو أهم
+ * معلومة بالشاشة، فما بتضل بنفس حجم ولون باقي الملاحظات.
+ */
+const ENV_BADGE: Record<string, { text: string; tone: string }> = {
+  test: { text: "بيئة تجريبية · ما بتوصل حدا", tone: "warn" },
+  live: { text: "بيئة حقيقية · بتوصل فعلاً", tone: "live" },
+  missing: { text: "المفتاح مش مركّب", tone: "off" },
+  unknown: { text: "شكل المفتاح مش معروف", tone: "off" }
 };
+
+function envBadge(carrier: CarrierView) {
+  if (!carrier.configured) {
+    return { text: "الاعتمادات مش مركّبة", tone: "off" };
+  }
+  return ENV_BADGE[carrier.env] ?? null;
+}
 
 export function SendToCarriers({ formId }: { formId: number }) {
   const [open, setOpen] = useState(false);
@@ -164,76 +177,83 @@ export function SendToCarriers({ formId }: { formId: number }) {
                     {plan ? `دفعة ${plan.groupName}` : "عم نحسب…"}
                   </p>
 
-                  {plan?.carriers.map((carrier) => (
-                    <label
-                      key={carrier.key}
-                      style={{
-                        display: "flex",
-                        gap: 10,
-                        alignItems: "flex-start",
-                        padding: "10px 0",
-                        borderTop: "1px solid var(--line)",
-                        opacity: carrier.configured ? 1 : 0.55
-                      }}
-                    >
-                      <input
-                        checked={picked.includes(carrier.key)}
-                        disabled={!carrier.configured || carrier.ready === 0}
-                        onChange={(event) =>
-                          setPicked((current) =>
-                            event.target.checked
-                              ? [...current, carrier.key]
-                              : current.filter((key) => key !== carrier.key)
-                          )
-                        }
-                        type="checkbox"
-                      />
-                      <span style={{ flex: 1 }}>
-                        <span style={{ display: "block", fontWeight: 600 }}>
-                          {carrier.label} — {carrier.ready} شحنة
+                  {plan?.carriers.map((carrier) => {
+                    const badge = envBadge(carrier);
+                    const on = picked.includes(carrier.key);
+                    const usable = carrier.configured && carrier.ready > 0;
+                    return (
+                      <label
+                        className={`dlvCard${on ? " on" : ""}${usable ? "" : " off"}`}
+                        key={carrier.key}
+                      >
+                        <input
+                          checked={on}
+                          disabled={!usable}
+                          onChange={(event) =>
+                            setPicked((current) =>
+                              event.target.checked
+                                ? [...current, carrier.key]
+                                : current.filter((key) => key !== carrier.key)
+                            )
+                          }
+                          type="checkbox"
+                        />
+                        <span className="dlvBody">
+                          <span className="dlvHead">
+                            <span className="dlvName">{carrier.label}</span>
+                            <span className="dlvCount">{carrier.ready} شحنة</span>
+                          </span>
+
+                          {carrier.tally.length > 0 ? (
+                            <span className="dlvChips">
+                              {carrier.tally.map((one) => (
+                                <span className="dlvChip" key={one.label}>
+                                  {one.label} <b>{one.n}</b>
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="dlvNote">
+                              ولا شحنة بهاي الدفعة · بتغطي {carrier.regions}
+                            </span>
+                          )}
+
+                          {badge && <span className={`dlvBadge ${badge.tone}`}>{badge.text}</span>}
+
+                          {carrier.done > 0 && (
+                            <span className="dlvNote">
+                              {carrier.done} انبعتوا من قبل — ما بينعاد إرسالهم
+                            </span>
+                          )}
+
+                          {carrier.statuses.length > 0 && (
+                            <span className="dlvNote">
+                              وصلنا من الشركة:{" "}
+                              {carrier.statuses
+                                .map((row) => `${STATUS_LABEL[row.status] ?? row.status} ${row.n}`)
+                                .join(" · ")}
+                            </span>
+                          )}
+
+                          {carrier.unresolved.length > 0 && (
+                            <span className="dlvNote warn">
+                              {carrier.unresolved.length} نتيجتهم مجهولة — مقفولين لحد ما تفحصيهم عند
+                              الشركة
+                            </span>
+                          )}
                         </span>
-                        <span className="crmRowDetail" style={{ display: "block" }}>
-                          {carrier.regions}
-                          {carrier.tally ? ` · ${carrier.tally}` : ""}
-                        </span>
-                        {carrier.done > 0 && (
-                          <span className="crmRowDetail" style={{ display: "block" }}>
-                            {carrier.done} انبعتوا من قبل — ما بينعاد إرسالهم
-                          </span>
-                        )}
-                        {carrier.statuses.length > 0 && (
-                          <span className="crmRowDetail" style={{ display: "block" }}>
-                            وصلنا من الشركة:{" "}
-                            {carrier.statuses
-                              .map((row) => `${STATUS_LABEL[row.status] ?? row.status} ${row.n}`)
-                              .join(" · ")}
-                          </span>
-                        )}
-                        {carrier.unresolved.length > 0 && (
-                          <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
-                            {carrier.unresolved.length} نتيجتهم مجهولة — مقفولين لحد ما تفحصيهم عند الشركة
-                          </span>
-                        )}
-                        {!carrier.configured && (
-                          <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
-                            الاعتمادات مش مركّبة
-                          </span>
-                        )}
-                        {carrier.configured && ENV_NOTE[carrier.env] && (
-                          <span className="crmRowDetail" style={{ display: "block" }}>
-                            {ENV_NOTE[carrier.env]}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
+                      </label>
+                    );
+                  })}
 
                   {plan && plan.blocked.length > 0 && (
-                    <>
-                      <p className="crmModalWho" style={{ marginTop: 14, color: "var(--clay)" }}>
-                        {plan.blocked.length} موقوفين — ما بينبعتوا لحد ما ينتصلّحوا:
-                      </p>
-                      <ul className="crmModalList">
+                    <div className="dlvAside stop">
+                      <span className="dlvAsideHead">
+                        {plan.blocked.length === 1
+                          ? "واحد موقوف — ما بينبعت لحد ما ينتصلّح"
+                          : `${plan.blocked.length} موقوفين — ما بينبعتوا لحد ما ينتصلّحوا`}
+                      </span>
+                      <ul className="dlvAsideList">
                         {plan.blocked.slice(0, 8).map((row, at) => (
                           <li key={at}>
                             {row.name || "بلا اسم"} ({row.town || "بلا بلد"}) — {row.problems.join(" · ")}
@@ -241,22 +261,27 @@ export function SendToCarriers({ formId }: { formId: number }) {
                         ))}
                         {plan.blocked.length > 8 && <li>و{plan.blocked.length - 8} غيرهم…</li>}
                       </ul>
-                    </>
+                    </div>
                   )}
 
                   {plan && plan.warnings.length > 0 && (
-                    <>
-                      <p className="crmModalWho" style={{ marginTop: 10 }}>
-                        {plan.warnings.length} عناوين بدها نظرة — بتنبعت زي ما هي:
-                      </p>
-                      <ul className="crmModalList">
+                    <div className="dlvAside">
+                      <span className="dlvAsideHead">
+                        {plan.warnings.length === 1
+                          ? "عنوان واحد بدّه نظرة — بينبعت زي ما هو"
+                          : `${plan.warnings.length} عناوين بدها نظرة — بتنبعت زي ما هي`}
+                      </span>
+                      <ul className="dlvAsideList">
                         {plan.warnings.slice(0, 5).map((row) => (
                           <li key={row.submissionId}>
                             {row.name || "بلا اسم"} ({row.town}) — {row.notes.join(" · ")}
                           </li>
                         ))}
+                        {plan.warnings.length > 5 && (
+                          <li>و{plan.warnings.length - 5} غيرهم…</li>
+                        )}
                       </ul>
-                    </>
+                    </div>
                   )}
 
                   {error && <p style={{ color: "var(--clay)", fontSize: 13 }}>{error}</p>}
@@ -283,14 +308,29 @@ export function SendToCarriers({ formId }: { formId: number }) {
                   <p className="crmModalWho">
                     {total} شحنة بتنبعت هلق. أسماء وتلفونات وعناوين بتطلع لشركة برّا، وما في زر رجوع.
                   </p>
-                  <ul className="crmModalList">
-                    {chosen.map((carrier) => (
-                      <li key={carrier.key}>
-                        {carrier.label} — {carrier.ready} شحنة
-                        {ENV_NOTE[carrier.env] ? ` · ${ENV_NOTE[carrier.env]}` : ""}
-                      </li>
-                    ))}
-                  </ul>
+                  {chosen.map((carrier) => {
+                    const badge = envBadge(carrier);
+                    return (
+                      <div className="dlvCard still" key={carrier.key}>
+                        <span className="dlvBody">
+                          <span className="dlvHead">
+                            <span className="dlvName">{carrier.label}</span>
+                            <span className="dlvCount">{carrier.ready} شحنة</span>
+                          </span>
+                          {carrier.tally.length > 0 && (
+                            <span className="dlvChips">
+                              {carrier.tally.map((one) => (
+                                <span className="dlvChip" key={one.label}>
+                                  {one.label} <b>{one.n}</b>
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                          {badge && <span className={`dlvBadge ${badge.tone}`}>{badge.text}</span>}
+                        </span>
+                      </div>
+                    );
+                  })}
 
                   {error && <p style={{ color: "var(--clay)", fontSize: 13 }}>{error}</p>}
 
