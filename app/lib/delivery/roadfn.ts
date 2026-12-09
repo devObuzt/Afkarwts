@@ -390,12 +390,21 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
 
     if (fault) {
       // 🔴 200 ومعها استثناء — مقاس على `UpdateShipmentStatus`. ما
-      // منعرف إذا انعملت، فالقراءة تحت هي اللي بتحسم.
+      // منعرف إذا انعملت، فالقراءة هي اللي بتحسم.
       const found = await roadfnLookup(parcel.orderId);
-      if (!found) {
-        return { ok: false, error: `رود فينيتي: ${fault}`, payload, created: "no" };
+      if (found) {
+        return { ok: true, remoteId: String(found.ID ?? ""), tracking: parcel.orderId, duplicate: false, payload };
       }
-      return { ok: true, remoteId: String(found.ID ?? ""), tracking: parcel.orderId, duplicate: false, payload };
+      // 🔑 **«ما لقيت» و«ما قدرت أقرا» مش نفس الإشي.** القراءة اللي
+      // فشلت بترجّع `undefined`، واللي اشتغلت وما لقيت بترجّع `null`.
+      // خلطهن بيكتب «ما انعملت» على شحنة **موجودة** — ووسام بيعيد
+      // الإرسال، وما إلهم حماية تكرار: صندوقين وفاتورة مضاعفة.
+      return {
+        ok: false,
+        error: `رود فينيتي: ${fault}`,
+        payload,
+        created: found === null ? "no" : "maybe"
+      };
     }
 
     // ✅ **القراءة بتقرّر مش الرد.** الرد عندهم بيرجّع صدى الحمولة
@@ -433,17 +442,27 @@ function describe(body: unknown) {
   return JSON.stringify(json ?? {}).slice(0, 160);
 }
 
-/** قراءة شحنة بالباركود تبعنا — هاي اللي بتثبت إنها انعملت. */
-export async function roadfnLookup(tracking: string) {
+/**
+ * قراءة شحنة بالباركود تبعنا — هاي اللي بتثبت إنها انعملت.
+ *
+ * 🔑 **تلات ردود مش اتنين:** الشحنة (`Json`) · `null` = قرأنا منهم وما
+ * في شحنة بهالباركود · `undefined` = **ما قدرنا نقرا**. اللي بيستعملها
+ * بيبني عليها قرار إعادة إرسال، و«ما قدرت أقرا» اللي بتنقرا «ما في»
+ * بتطلّع صندوق تاني على نفس المنتسبة.
+ */
+export async function roadfnLookup(tracking: string): Promise<Json | null | undefined> {
   try {
     const { status, body } = await call(
       `/api/Business/GetShipmentsDetails?Barcode=${encodeURIComponent(tracking)}`
     );
-    if (status !== 200 || !Array.isArray(body) || body.length === 0) {
-      return null;
+    if (status !== 200 || !Array.isArray(body)) {
+      return undefined;
     }
-    return body[0] as Json;
+    // ⚠️ البحث عندهم بيرجّع قائمة، وما منعرف إذا بيطابق جزئي — فالصف
+    // بينتقى بالباركود **بالحرف** مش بالموقع بالقائمة.
+    const row = (body as Json[]).find((one) => String(one.ShipmentTrackingNo ?? "") === tracking);
+    return row ?? null;
   } catch {
-    return null;
+    return undefined;
   }
 }
