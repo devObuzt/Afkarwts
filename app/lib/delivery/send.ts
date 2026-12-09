@@ -231,7 +231,25 @@ export async function sendToCarriers(options: {
         continue;
       }
 
-      const result = await CLIENTS[key].send(parcel);
+      // 🔴 **الرمية لازم تنمسك هون.** `roadfnSend` بتمسك جوّاتها بس
+      // `shad1Send` لأ — فانقطاع شبكة كان بيطيّر الحلقة كلها، والسطر
+      // بيضل محجوز `state='sent'` بلا ولا شحنة. وبما إنّ الفهرس
+      // الفريد بيمسك `state <> 'failed'`، الإعادة بتنقرا **مكرّرة**
+      // وبتنشال بصمت: صندوق ما بيوصل أبداً وولا رسالة بالشاشة.
+      // وباقي الدفعة كمان كان بيضيع معها.
+      let result: CarrierSend;
+      try {
+        result = await CLIENTS[key].send(parcel);
+      } catch (error) {
+        // ما منعرف إذا انعملت — بتنكتب «ما منعرف» وبتستنى إنسان أو
+        // إشعار من الشركة يحلّها.
+        result = {
+          ok: false,
+          error: error instanceof Error ? error.message : "انقطاع بالاتصال.",
+          payload: {},
+          created: "maybe"
+        };
+      }
 
       if (result.ok) {
         db.prepare(
