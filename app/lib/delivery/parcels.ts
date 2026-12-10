@@ -15,7 +15,22 @@ export type Parcel = {
   orderId: string;
   name: string;
   phone: string;
+  /**
+   * البلد زي ما بتنعرض وبتنطبع — **عبري إذا انتثبّت**، لأن السائق
+   * بيقرا عبري.
+   */
   town: string;
+  /**
+   * نفس البلد بالعربي.
+   *
+   * 🔴 **مش ترف — رود فينيتي بتطابق بالعربي.** جدول مناطقهم عربي
+   * (`ArabicCityName` و`AreaName`)، فالمطابقة على `town` العبري
+   * بترجّع «ما إلها منطقة» على **كل** شحنة مركز وجنوب وقدس وضفة،
+   * والدفعة كلها بتنوقف. انكشف بفحص الحلقة الكاملة: الإرسال
+   * التجريبي 09.12 بنى الطلبيات بالإيد بأسماء عربية فمرق، والشاشة
+   * بتبني من `planParcels` اللي بيفضّل العبري.
+   */
+  townArabic: string;
   /** العنوان كامل وبسطر واحد، والبلد جوّاه. */
   address: string;
   notes: string;
@@ -166,6 +181,7 @@ export function planParcels(formId: number): ParcelPlan | null {
       name,
       phone: carrierPhone(row.phone),
       town,
+      townArabic: arabicTown,
       address: carrierAddress(town, detail),
       notes: (row.notes.sending ?? "").trim(),
       region: place?.region ?? null,

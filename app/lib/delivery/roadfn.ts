@@ -332,7 +332,10 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
 
   let area: Area | null = null;
   try {
-    area = roadfnMatch(await roadfnAreas(), parcel.town, parcel.region);
+    // 🔴 **بالعربي، مش باللي بتعرضه الشاشة.** جدول مناطقهم عربي،
+    // و`parcel.town` عبري لما تكون النقحرة متثبّتة — والمطابقة
+    // العبرية بترجّع «ما إلها منطقة» على كل شحنة عندهم.
+    area = roadfnMatch(await roadfnAreas(), parcel.townArabic || parcel.town, parcel.region);
   } catch (error) {
     return {
       ok: false,
@@ -346,10 +349,11 @@ export async function roadfnSend(parcel: Parcel): Promise<CarrierSend> {
   if (!area) {
     // ⚠️ بلد ما إلها منطقة بمدن منطقتها: بتنوقف هون بدل ما تنبعت
     // بمنطقة مخمّنة. ومعرّف غلط عندهم بيروح لمدينة تانية بلا خطأ.
+    const matched = parcel.townArabic || parcel.town;
     return {
       ok: false,
-      error: `«${parcel.town}» ما إلها منطقة عند رود فينيتي — بدها مطابقة يدوية.`,
-      payload: { town: parcel.town },
+      error: `«${matched}» ما إلها منطقة عند رود فينيتي — بدها مطابقة يدوية.`,
+      payload: { town: matched },
       created: "no"
     };
   }

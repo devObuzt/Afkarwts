@@ -16,11 +16,21 @@ import { statusTally } from "./inbound";
 type Client = {
   configured: () => boolean;
   send: (parcel: Parcel) => Promise<CarrierSend>;
+  /**
+   * الشركة بتتعرّف على التكرار بنفس `order_id`؟
+   *
+   * 🔑 **هاد اللي بيحدّد شو بيصير لما الرمية تنقطع**، مش «فشلت ولا
+   * لأ». شدوان بترجّع نفس `package_id` مع `duplicate: true`
+   * (انفحص على بيئتهم 07.12.2026) — فانقطاع شبكة عندها **ما بيخلّي
+   * الحالة مجهولة**: الإعادة بتصلّح السجل لحالها. رود فينيتي بلا أي
+   * حماية، فكل انقطاع عندها لازم يضل مقفول.
+   */
+  idempotent: boolean;
 };
 
 const CLIENTS: Record<CarrierKey, Client> = {
-  shad1: { configured: shad1Configured, send: shad1Send },
-  roadfn: { configured: roadfnConfigured, send: roadfnSend }
+  shad1: { configured: shad1Configured, send: shad1Send, idempotent: true },
+  roadfn: { configured: roadfnConfigured, send: roadfnSend, idempotent: false }
 };
 
 type SentRow = {
@@ -241,13 +251,17 @@ export async function sendToCarriers(options: {
       try {
         result = await CLIENTS[key].send(parcel);
       } catch (error) {
-        // ما منعرف إذا انعملت — بتنكتب «ما منعرف» وبتستنى إنسان أو
-        // إشعار من الشركة يحلّها.
+        // 🔑 **و«ما منعرف» بتتحدّد من الشركة مش من الرمية.** أول
+        // تصليح كان بيكتب `maybe` على كل انقطاع — فانقطاع شبكة
+        // بثانية وحدة عند **شدوان** كان بيقفل الشحنة للأبد وبدّه
+        // إنسان يفحصها، بينما شدوان بتتعرّف على التكرار فالإعادة
+        // بنفس المعرّف آمنة ومثبتة. هاد نفس خلط السؤالين اللي
+        // `CarrierSend` موجود يفصله.
         result = {
           ok: false,
           error: error instanceof Error ? error.message : "انقطاع بالاتصال.",
           payload: {},
-          created: "maybe"
+          created: CLIENTS[key].idempotent ? "no" : "maybe"
         };
       }
 
