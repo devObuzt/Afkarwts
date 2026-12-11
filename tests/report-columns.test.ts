@@ -128,18 +128,10 @@ test("Afkar's own columns follow the phone, in the header and the body", () => {
   // Print is a share of the sheet and the screen is pixels, so they are
   // two expressions of one order — and they still have to agree on it.
   assert.equal((SOURCE.match(/rest\.map\(\(slot\)/g) ?? []).length, 4, "widths, headings and cells walk the same list");
-  // ثلاث أنواع بالقائمة من لمّا انضاف «شركة التوصيل»: جواب · ملاحظة ·
-  // شركة. الحسبتين بتسألوا سؤال واحد — عرض ثابت ولا عرض محسوب — فبتفرّقوا
-  // **الجواب** عن الباقي؛ والعنوان والخانة لازم يفرّقوا التلاتة.
   assert.equal((SOURCE.match(/"answer" in slot/g) ?? []).length, 2, "the two width lists: fixed share or measured");
   assert.equal((SOURCE.match(/"note" in slot/g) ?? []).length, 2, "the heading and the cell know a note");
-  assert.equal((SOURCE.match(/"carrier" in slot/g) ?? []).length, 2, "and both know the carrier column too");
   assert.ok(/if \(index === afterPhone\)/.test(SOURCE), "they are placed after the phone");
   assert.ok(/noteKey=\{slot\.note\.key\}/.test(SOURCE), "and each cell saves to its own column");
-  // 🔴 الحسبة بتاخد `ours.length` مش `NOTE_COLUMNS.length`: العمود
-  // الجديد بينرسم، فلو ما انحسب عرضه الـcolgroup بينقص وحدة وكل
-  // القيم بتزحل تحت العنوان الغلط.
-  assert.ok(/ours\.length \* noteWidth/.test(SOURCE), "every column drawn is paid for out of the same 100%");
 });
 
 test("the cells come in the order their headings do", () => {
@@ -217,4 +209,29 @@ test("the delete dialog is drawn outside the table", () => {
   assert.ok(/createPortal\(/.test(DIALOG), "it goes through a portal");
   assert.ok(/document\.body\s*\)/.test(DIALOG), "onto the body");
   assert.ok(/mounted &&/.test(DIALOG), "and only once the browser has one");
+});
+
+test("🔑 «شركة التوصيل» بتلزق بالبلدة — تلات مرات بنفس الترتيب", () => {
+  // جوابه مشتقّ من البلد وبس، فالعين لازم تشوف الاتنين سوا. ولو
+  // انحطّ بمكان والعرض بمكان تاني، كل القيم بتزحل تحت العنوان الغلط
+  // — لهيك التلاتة بينتفحصوا مع بعض: العرض، العنوان، الخانة.
+  const width = SOURCE.indexOf("...(showCarrier ? [`${PX.note}px`] : []),");
+  const head = SOURCE.indexOf("{showCarrier && (");
+  const cell = SOURCE.indexOf("<CarrierCell");
+  assert.ok(width > 0 && head > 0 && cell > 0, "العرض والعنوان والخانة كلهن موجودين");
+
+  // كل وحدة بتيجي بعد البلدة اللي تخصّها مباشرةً.
+  assert.ok(width > SOURCE.indexOf("`${PX.hebrewCity}px`"), "العرض بعد عرض البلدة");
+  assert.ok(head > SOURCE.indexOf('label="البلدة"'), "العنوان بعد عنوان البلدة");
+  assert.ok(cell > SOURCE.indexOf('field="city"'), "والخانة بعد خانة البلدة");
+  // وقبل أعمدة الملاحظات، مش مركونة معهن بالآخر.
+  assert.ok(head < SOURCE.indexOf("rest.map((slot)", head), "وقبل باقي الأعمدة");
+
+  // 🔴 بتنشال من الطباعة — وعرضها بينشال معها. حذف العمود بلا حذف
+  // عرضه بيخلّي الـcolgroup أطول من الصفّ.
+  assert.ok(/const showCarrier = !printing;/.test(SOURCE), "ما بتنطبع");
+  assert.ok(
+    /\(NOTE_COLUMNS\.length \+ \(showCarrier \? 1 : 0\)\) \* noteWidth/.test(SOURCE),
+    "وحسبة العرض بتتبع نفس الشرط"
+  );
 });

@@ -43,10 +43,12 @@ export const TOWNS: Town[] = [
   { name: "معليا", region: "north", aliases: ["מעיליא", "معيليا"] },
   { name: "فسوطة", region: "north", aliases: ["פסוטה"] },
   { name: "البقيعة", region: "north", aliases: ["פקיעין"] },
+  { name: "ساجور", region: "north", aliases: ["סאג'ור"] },
   { name: "يركا", region: "north", aliases: ["ירכא"] },
   { name: "كفر ياسيف", region: "north", aliases: ["כפר יאסיף"] },
   { name: "أبو سنان", region: "north", aliases: ["אבו סנאן"] },
   { name: "شيخ دنون", region: "north", aliases: ["שייח' דנון"] },
+  { name: "نهاريا", region: "north", aliases: ["נהריה"] },
   { name: "جديدة المكر", region: "north", aliases: ["ג'דיידה מכר", "جديدة", "المكر"] },
   { name: "عكا", region: "north", aliases: ["עכו"] },
   { name: "دير الأسد", region: "north", aliases: ["דיר אל אסד"] },
@@ -60,6 +62,8 @@ export const TOWNS: Town[] = [
   { name: "كوكب أبو الهيجا", region: "north", aliases: ["כוכב אבו אלהיג'אא", "כוכב אבו אל-היג'א", "כוכב", "كوكب"] },
   { name: "بير المكسور", region: "north", aliases: ["ביר אל מכסור"] },
   { name: "عبلين", region: "north", aliases: ["אעבלין", "إعبلين"] },
+  { name: "شعب", region: "north", aliases: ["שעב"] },
+  { name: "كابول", region: "north", aliases: ["כאבול"] },
   { name: "شفاعمرو", region: "north", aliases: ["שפרעם"] },
   { name: "طمرة", region: "north", aliases: ["טמרה"] },
   { name: "المغار", region: "north", aliases: ["מע'אר", "מגאר"] },
@@ -77,6 +81,8 @@ export const TOWNS: Town[] = [
   { name: "الناعورة", region: "north", aliases: ["נאעורה"] },
   { name: "الطيبة (المرج)", region: "north", aliases: ["טייבה זרעאל", "الطيبة الزعبية"] },
   { name: "بسمة طبعون", region: "north", aliases: ["בסמת טבעון"] },
+  { name: "زرزير", region: "north", aliases: ["זרזיר"] },
+  { name: "كعبية طباش حجاجرة", region: "north", aliases: ["כעביה-טבאש-חג'אג'רה", "כעביה", "كعبية"] },
   { name: "راس علي", region: "north", aliases: ["ראס עלי", "رأس علي"] },
   { name: "حيفا", region: "north", aliases: ["חיפה"] },
   { name: "عسفيا", region: "north", aliases: ["עוספיא"] },
@@ -85,11 +91,12 @@ export const TOWNS: Town[] = [
   { name: "قرية مشيرفة", region: "north", aliases: ["משירפה", "مشيرفة"] },
   { name: "أم الفحم", region: "north", aliases: ["אום אל-פחם", "אום אל פחם"] },
   { name: "مصمص", region: "north", aliases: ["מוסמוס"] },
+  { name: "بسمة", region: "north", aliases: ["בסמה"] },
   { name: "كفر قرع", region: "north", aliases: ["כפר קרע"] },
   { name: "عارة", region: "north", aliases: ["עארה", "عاره"] },
   { name: "عرعرة", region: "north", aliases: ["ערערה", "عرعره"] },
   { name: "باقة الغربية", region: "north", aliases: ["באקה אל גרביה", "باقة"] },
-  { name: "جت", region: "north", aliases: ["ג'ת"] },
+  { name: "جت", region: "north", aliases: ["ג'ת", "ג'ת אלמתלת", "جت المثلث"] },
   { name: "حريش", region: "north", aliases: ["חריש"] },
 
   // ── المركز: المثلث وتل أبيب والسهل ──
@@ -98,6 +105,7 @@ export const TOWNS: Town[] = [
   { name: "الطيرة", region: "center", aliases: ["טירה"] },
   { name: "جلجولية", region: "center", aliases: ["ג'לג'וליה"] },
   { name: "كفر قاسم", region: "center", aliases: ["כפר קאסם"] },
+  { name: "كفر برا", region: "center", aliases: ["כפר ברא"] },
   { name: "تسور يتسحاك", region: "center", aliases: ["צור יצחק"] },
   { name: "رمات غان", region: "center", aliases: ["רמת גן"] },
   { name: "تل أبيب - يافا", region: "center", aliases: ["תל אביב", "תל אביב יפו", "تل ابيب", "يافا"] },
@@ -107,6 +115,7 @@ export const TOWNS: Town[] = [
   // ── الجنوب: النقب ──
   { name: "رهط", region: "south", aliases: ["רהט"] },
   { name: "حورة", region: "south", aliases: ["חורה"] },
+  { name: "كسيفة", region: "south", aliases: ["כסיפה"] },
   { name: "تل السبع", region: "south", aliases: ["תל שבע", "تل سبع"] },
   { name: "شقيب السلام", region: "south", aliases: ["שגב שלום", "سجيب السلام"] },
   { name: "أبو قويدر", region: "south", aliases: ["אבו קוידר", "ابوقويدر"] },
@@ -115,6 +124,7 @@ export const TOWNS: Town[] = [
   // ── القدس — داخل الخط الأخضر ──
   { name: "الجديرة", region: "jerusalem", aliases: ["جديرة", "ג'דירה"] },
   { name: "عين رافا", region: "jerusalem", aliases: ["עין ראפה"] },
+  { name: "أبو غوش", region: "jerusalem", aliases: ["אבו גוש", "ابو غوش"] },
   { name: "القدس", region: "jerusalem", aliases: ["ירושלים"] },
   { name: "بيت صفافا", region: "jerusalem", aliases: ["בית צפאפא"] },
 
@@ -123,6 +133,7 @@ export const TOWNS: Town[] = [
   { name: "طولكرم", region: "westbank", aliases: ["טולכרם"] },
   { name: "نابلس", region: "westbank", aliases: ["שכם"] },
   { name: "رام الله", region: "westbank", aliases: ["רמאללה"] },
+  { name: "الرام", region: "westbank", aliases: ["אלראם", "א-ראם"] },
   { name: "بيت لحم", region: "westbank", aliases: ["בית לחם"] }
 ];
 

@@ -173,23 +173,29 @@ export default async function ReportPage({
   // Headings, cells and widths walk this one list in this one order. The
   // note columns are not answers, so they ride as a marker in the same
   // list rather than as a second list that could fall out of step.
-  type Slot = { answer: number } | { note: (typeof NOTE_COLUMNS)[number] } | { carrier: true };
+  type Slot = { answer: number } | { note: (typeof NOTE_COLUMNS)[number] };
   const rest: Slot[] = [];
-  // عمود «شركة التوصيل» بيركب مع أعمدة أفكار الداخلية: هو قرارنا إحنا
-  // مش جواب المنتسبة، **وما بيطلع بولا ملف** — لا Excel ولا وورد ولا
-  // PDF. هديك الملفات بتروح للعصّارة ولشركة التوصيل، ومين بيوصّل
-  // لوين شغلنا الداخلي.
-  const ours: Slot[] = [...NOTE_COLUMNS.map((note) => ({ note }) as Slot), { carrier: true }];
   for (const index of shown) {
     rest.push({ answer: index });
     if (index === afterPhone) {
-      rest.push(...ours);
+      for (const note of NOTE_COLUMNS) rest.push({ note });
     }
   }
   // A form with no phone column still gets them, at the end of the answers.
   if (afterPhone === null || !shown.includes(afterPhone)) {
-    rest.push(...ours);
+    for (const note of NOTE_COLUMNS) rest.push({ note });
   }
+  /**
+   * 🔑 **«شركة التوصيل» بتلزق بالبلدة، مش مع أعمدة الملاحظات.**
+   * العمود جوابه مشتقّ من البلد وبس — فالعين لازم تشوف الاتنين
+   * بنظرة وحدة عشان تمسك الغلط. بعشرة أعمدة بينهن، المقارنة بتصير
+   * سكرول وذاكرة.
+   *
+   * وما بينرسم بالطباعة: الـPDF ملف بيطلع برّا، والعمود شغلنا
+   * الداخلي — وحذفه لازم يشيل عرضه من الـcolgroup كمان، وإلا كل
+   * القيم بتزحل تحت العنوان الغلط.
+   */
+  const showCarrier = !printing;
   for (const index of tail) rest.push({ answer: index });
   // Each note column is a fixed share, paid for out of the same 100 — they
   // hold what Afkar type, and nothing about the answers predicts that.
@@ -203,7 +209,7 @@ export default async function ReportPage({
   // the same 100%: the duplicate mark when there is one, and the two
   // Hebrew columns always. A colgroup that is short puts every answer
   // under the wrong heading.
-  const extra = (markColumn ? markWidth : 0) + 18 + ours.length * noteWidth;
+  const extra = (markColumn ? markWidth : 0) + 18 + (NOTE_COLUMNS.length + (showCarrier ? 1 : 0)) * noteWidth;
   // Scaled against the widths actually drawn, not against 100. Dropping a
   // column takes its share of the row with it, and the colgroup came out of
   // production at 95% once — the counts were right, so nothing shifted, but
@@ -245,6 +251,7 @@ export default async function ReportPage({
         ...(grid.nameColumn === null ? [] : [`${PX.name}px`]),
         `${PX.hebrewName}px`,
         `${PX.hebrewCity}px`,
+        ...(showCarrier ? [`${PX.note}px`] : []),
         ...rest.map((slot) => `${"answer" in slot ? toPx(answer(slot.answer)) : PX.note}px`)
       ];
   // A fixed layout needs to be told how wide it is, or «max-content» goes
@@ -258,6 +265,9 @@ export default async function ReportPage({
   const key = headerKey(grid.columns);
   // Every answer cell is built here, name column included — it used to be
   // one of the answers and must keep behaving like one when it moves.
+  // البلد بالعربي — العمود نفسه مخبّى عن الجدول، بس هو مصدر الشركة.
+  const townOf = (row: (typeof grid.rows)[number]) =>
+    (grid.cityColumn === null ? "" : (row.cells[grid.cityColumn] ?? "")).trim();
   const answerCell = (row: (typeof grid.rows)[number], cellIndex: number, pin?: string) => {
     const classes = [pin, isNumeric(row.cells[cellIndex]) ? "num" : ""].filter(Boolean).join(" ");
     return editable ? (
@@ -393,15 +403,13 @@ export default async function ReportPage({
               )}
               <th>{editable ? <SortHead by="hebrewName" formId={form.id} label="الاسم بالعبرية" /> : "الاسم بالعبرية"}</th>
               <th>{editable ? <SortHead by="city" formId={form.id} label="البلدة" /> : "البلدة"}</th>
+              {showCarrier && (
+                <th className="noteHead">
+                  <span className="thFull">شركة التوصيل</span>
+                  <span className="thShort">شركة التوصيل</span>
+                </th>
+              )}
               {rest.map((slot) => {
-                if ("carrier" in slot) {
-                  return (
-                    <th className="noteHead" key="carrier">
-                      <span className="thFull">شركة التوصيل</span>
-                      <span className="thShort">شركة التوصيل</span>
-                    </th>
-                  );
-                }
                 return "note" in slot ? (
                   <th className="noteHead" key={`note-${slot.note.key}`}>
                     <span className="thFull">{slot.note.label}</span>
@@ -481,19 +489,17 @@ export default async function ReportPage({
                     />
                   </>
                 )}
+                {showCarrier && (
+                  <CarrierCell
+                    carrier={carrierOfTown([townOf(row), row.hebrew.city], overrides)}
+                    formId={form.id}
+                    learned={
+                      overrides.has(normalizeTown(townOf(row))) || overrides.has(normalizeTown(row.hebrew.city))
+                    }
+                    town={townOf(row) || row.hebrew.city}
+                  />
+                )}
                 {rest.map((slot) => {
-                  if ("carrier" in slot) {
-                    const town = (grid.cityColumn === null ? "" : (row.cells[grid.cityColumn] ?? "")).trim();
-                    return (
-                      <CarrierCell
-                        carrier={carrierOfTown([town, row.hebrew.city], overrides)}
-                        formId={form.id}
-                        key="carrier"
-                        learned={overrides.has(normalizeTown(town)) || overrides.has(normalizeTown(row.hebrew.city))}
-                        town={town || row.hebrew.city}
-                      />
-                    );
-                  }
                   return "note" in slot ? (
                     <EditableCell
                       answerId={null}
