@@ -137,6 +137,43 @@ export function migrateJourneyTables(db: DatabaseSync) {
       FOREIGN KEY (enrollment_id) REFERENCES journey_enrollments(id) ON DELETE CASCADE
     );
 
+    /*
+     * اللي الطقم اختاره لمنتسبة انضمّت متأخّرة — **قرار، مش قائمة.**
+     *
+     * 🔑 **بتشتغل لما يكون فيها صفوف للانتساب وبس.** owedBacklog
+     * بتعدّ أي خطوة مش مبعوتة كفجوة، فلو كان غياب الصفوف معناه «ممنوع»
+     * كان كل انتساب قديم بيوقف تعويضه. وجود صفوف = في قرار، وبس
+     * ساعتها بينحصر التعويض باللي picked = 1.
+     */
+    CREATE TABLE IF NOT EXISTS journey_catchup_picks (
+      enrollment_id INTEGER NOT NULL,
+      step_id INTEGER NOT NULL,
+      /*
+       * 🔴 **الصفّ بينكتب للمعلّم وللمشلوح.** لو كان بينكتب للمعلّم
+       * وبس، «ولا إشي» كانت بتعطي جدول فاضي — واللي بيقرا ما بيقدر
+       * يفرق بين «قرّر ما حدا» وبين «ما قرّر حدا لسّه»، فبتنفتح كل
+       * الخطوات من جديد والقرار بيضيع بصمت.
+       */
+      picked INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (enrollment_id, step_id),
+      FOREIGN KEY (enrollment_id) REFERENCES journey_enrollments(id) ON DELETE CASCADE,
+      FOREIGN KEY (step_id) REFERENCES journey_steps(id) ON DELETE CASCADE
+    );
+
+    /*
+     * «ما تبعتلها رابط الاستمارة» — قرار الطقم وقت الإضافة.
+     *
+     * جدول لحاله مش حالة جوّا journey_form_sends، لأنّ حالاتها
+     * ('sent','failed') بـCHECK — وتوسيعها بسكويلايت بدّها إعادة بناء
+     * الجدول على قاعدة الإنتاج. والصفّ هون بيقول الحقيقة: ما انبعت
+     * **بقرار**، مش فشل.
+     */
+    CREATE TABLE IF NOT EXISTS journey_form_skips (
+      enrollment_id INTEGER PRIMARY KEY,
+      at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (enrollment_id) REFERENCES journey_enrollments(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_journey_sends_enrollment ON journey_sends(enrollment_id);
     CREATE INDEX IF NOT EXISTS idx_enrollments_journey_state ON journey_enrollments(journey_id, state);
     CREATE INDEX IF NOT EXISTS idx_followups_state ON followups(kind, state);

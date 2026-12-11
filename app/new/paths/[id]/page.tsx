@@ -6,6 +6,7 @@ import { journeyFunnel, journeyLabel, stepBreakdown } from "@/app/lib/journeys/r
 import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
 import { day, members as memberCount } from "../../format";
+import { AddMembers } from "./AddMembers";
 import { Members, type MemberRow } from "./Members";
 import { Report } from "./Report";
 import { SendToCarriers } from "./SendToCarriers";
@@ -63,6 +64,9 @@ export default async function CohortPage({
           <bdi>{label.name}</bdi> · بدأ {day(`${journey.anchorDate}T00:00:00.000Z`)} · {memberCount(funnel.enrolled)}
         </p>
         </div>
+        {/* الضمّ جنب اسم المسار: هون بتعرف على أي مسار إنت واقف — وكبسة
+            «أضف» بعيدة عن اسمه هي كبسة بتضيف على مسار ما حدا أكّده. */}
+        <AddMembers journeyId={journeyId} />
       </header>
 
       {/* 🔑 تقرير الاستمارات مش بس تقرير — هو مصدر اللي بينبعت لشركات

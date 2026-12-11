@@ -494,6 +494,147 @@
   scroll-margin-top: 72px;
 }
 
+/* ---- ضمّ منتسبين لمسار ---- */
+
+/* المراجعة بتعرض صفوف فيها قرار لكل واحد — 460px بتخنقها. */
+.crm .crmModal.wide {
+  width: min(760px, 100%);
+}
+
+.crm .addGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.crm .addGrid label,
+.crm .addField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--body);
+}
+
+.crm .addGrid input,
+.crm .addField input,
+.crm .addField select,
+.crm .addField textarea {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.crm .addField textarea {
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.crm .addTabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.crm .addTabs .crmBtn.on {
+  border-color: var(--forest);
+  box-shadow: inset 0 0 0 1px var(--forest);
+  color: var(--forest);
+}
+
+/* صفّ المراجعة: سطرين على الموبايل، سطر واحد من 620px وطالع. */
+.crm .addRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.crm .addRow.bad {
+  opacity: 0.75;
+}
+
+/* الشارة بتاخد عرض السطر على الموبايل لأن الصفّ عمود — وشارة بعرض
+   الشاشة بتقرا كشريط تحذير مش كتصنيف. */
+.crm .addRow > .crmPill {
+  align-self: flex-start;
+}
+
+.crm .addWho strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.crm .addDup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.crm .addPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* القرار كبسات مش قائمة منسدلة: على الموبايل المنسدلة بتخبّي الخيارات
+   ورا كبسة، وهاد قرار ما بينتاخد وهو مخبّى. */
+.crm .addPick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.crm .addPick.on {
+  border-color: var(--forest);
+  background: var(--tone-wash, var(--paper));
+  color: var(--forest);
+  font-weight: 600;
+}
+
+.crm .addPick input {
+  accent-color: var(--forest);
+}
+
+.crm .addHead {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+@media (min-width: 620px) {
+  .crm .addRow {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .crm .addWho {
+    flex: 1 1 180px;
+  }
+
+  .crm .addDup {
+    align-items: flex-end;
+    text-align: end;
+  }
+}
+
 .crm .crmPad {
   padding: 18px 20px;
 }

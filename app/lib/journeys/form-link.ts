@@ -73,10 +73,13 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
          JOIN forms f ON f.id = j.form_id
          JOIN members m ON m.id = e.member_id
     LEFT JOIN journey_form_sends s ON s.enrollment_id = e.id
+    LEFT JOIN journey_form_skips k ON k.enrollment_id = e.id
         WHERE e.journey_id = ?
           AND j.kind = 'clean'
           AND e.state = 'active'
           AND s.enrollment_id IS NULL
+          -- قرار الطقم وقت الإضافة: «ما تبعتلها الرابط».
+          AND k.enrollment_id IS NULL
           AND NOT EXISTS (
                 SELECT 1 FROM form_submissions fs
                  WHERE fs.form_id = j.form_id

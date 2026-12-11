@@ -384,7 +384,7 @@ function sqliteStamp(date: Date) {
 const SETTLED_STATES = "('pending', 'sent', 'failed', 'missed', 'skipped')";
 
 /** Whether anybody on this journey actually received a given step. */
-function othersGot(journeyId: number, stepId: number) {
+export function othersGot(journeyId: number, stepId: number) {
   const row = getDb()
     .prepare(
       `SELECT COUNT(*) AS n FROM journey_sends s
@@ -606,10 +606,27 @@ export function owedBacklog(enrollmentId: number, now: Date) {
     ).map((owed) => owed.step_id)
   );
 
+  // 🔑 **اختيار الطقم بيحصر الفجوات، لما يكون في اختيار.** لما حدا
+  // يضيف منتسبة بنص المسار بيعلّم أي خطوات بدّه يبعتلها — واللي ما
+  // علّمه لازم يضل مكتوب عنها «skipped» وما تنعدّ فجوة، وإلا
+  // `releaseNextCatchUp` بتبعتها بعد دقيقة وبتلغي القرار بصمت.
+  //
+  // ⚠️ **وبتشتغل بس لما تكون موجودة.** بلا هيك كل انتساب قديم (ولا صفّ
+  // عنده) بيصير «ما في ولا خطوة مسموحة» وبيوقف التعويض كلّه.
+  const picks = db
+    .prepare("SELECT step_id, picked FROM journey_catchup_picks WHERE enrollment_id = ?")
+    .all(enrollmentId) as Array<{ step_id: number; picked: number }>;
+  const picked = picks.length
+    ? new Set(picks.filter((row) => row.picked).map((row) => row.step_id))
+    : null;
+
   return listSteps(journey.templateId)
     .map((step) => ({ stepId: step.id, dueAt: stepDueAt(journey.anchorDate, step) }))
     .filter(({ stepId, dueAt }) => {
       if (dueAt.getTime() > now.getTime() || inFlight.has(stepId)) {
+        return false;
+      }
+      if (picked && !picked.has(stepId)) {
         return false;
       }
       const state = held.get(stepId);
