@@ -128,9 +128,18 @@ test("Afkar's own columns follow the phone, in the header and the body", () => {
   // Print is a share of the sheet and the screen is pixels, so they are
   // two expressions of one order — and they still have to agree on it.
   assert.equal((SOURCE.match(/rest\.map\(\(slot\)/g) ?? []).length, 4, "widths, headings and cells walk the same list");
-  assert.equal((SOURCE.match(/"note" in slot/g) ?? []).length, 4, "and each of them knows a note from an answer");
+  // ثلاث أنواع بالقائمة من لمّا انضاف «شركة التوصيل»: جواب · ملاحظة ·
+  // شركة. الحسبتين بتسألوا سؤال واحد — عرض ثابت ولا عرض محسوب — فبتفرّقوا
+  // **الجواب** عن الباقي؛ والعنوان والخانة لازم يفرّقوا التلاتة.
+  assert.equal((SOURCE.match(/"answer" in slot/g) ?? []).length, 2, "the two width lists: fixed share or measured");
+  assert.equal((SOURCE.match(/"note" in slot/g) ?? []).length, 2, "the heading and the cell know a note");
+  assert.equal((SOURCE.match(/"carrier" in slot/g) ?? []).length, 2, "and both know the carrier column too");
   assert.ok(/if \(index === afterPhone\)/.test(SOURCE), "they are placed after the phone");
   assert.ok(/noteKey=\{slot\.note\.key\}/.test(SOURCE), "and each cell saves to its own column");
+  // 🔴 الحسبة بتاخد `ours.length` مش `NOTE_COLUMNS.length`: العمود
+  // الجديد بينرسم، فلو ما انحسب عرضه الـcolgroup بينقص وحدة وكل
+  // القيم بتزحل تحت العنوان الغلط.
+  assert.ok(/ours\.length \* noteWidth/.test(SOURCE), "every column drawn is paid for out of the same 100%");
 });
 
 test("the cells come in the order their headings do", () => {

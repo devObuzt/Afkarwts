@@ -26,6 +26,23 @@ import type { DatabaseSync } from "node:sqlite";
  */
 export function migrateDeliveryTables(db: DatabaseSync) {
   db.exec(`
+    -- البلاد اللي وسام حدّد شركتها بإيده، بتسبق جدول المناطق.
+    --
+    -- 🔑 **المفتاح البلد مش التسجيل.** «عارة لشدوان» حقيقة عن البلد:
+    -- بتنطبق على كل اللي سجّلوا منها وعلى كل اللي بدهم يسجّلوا. لو
+    -- انحفظ القرار على صفّ واحد، كان لازم ينتكرّر على كل دفعة — وهاد
+    -- بالضبط اللي خلّى عشر نساء يوقفوا بدفعة Clean 13.12.
+    --
+    -- والاسم بينختزن **مسوّى** (normalizeTown) عشان «عاره» و«عارة»
+    -- و«عـارة» يكونوا نفس المفتاح.
+    CREATE TABLE IF NOT EXISTS town_carriers (
+      town TEXT PRIMARY KEY,
+      carrier TEXT NOT NULL CHECK (carrier IN ('shad1', 'roadfn')),
+      -- الاسم زي ما انكتب أول مرة — للشاشة، عشان المسوّى مش مقروء.
+      label TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS delivery_sends (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       form_id INTEGER NOT NULL,

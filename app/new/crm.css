@@ -4060,3 +4060,31 @@ body.resizingCol {
   font-size: 12.5px;
   line-height: 1.7;
 }
+
+/* عمود «شركة التوصيل» بتقرير الاستمارات — قرار على البلد، بقائمة
+   جوّا الخانة. النقطة بتفرّق المحدّد بالإيد عن المستنتج من جدول
+   المناطق: الاتنين بيقراوا «شدوان»، بس وحدة قرار ووحدة تخمين. */
+.crm .carrierCell {
+  padding: 2px 4px;
+}
+
+.crm .carrierPick {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.crm .carrierPick:disabled {
+  opacity: 0.5;
+}
+
+.crm .carrierPick.set {
+  border-color: var(--green-500);
+  font-weight: 600;
+}

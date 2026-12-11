@@ -1,6 +1,7 @@
 import { placeOf, REGION_LABEL, type Region } from "@/app/lib/forms/regions";
 import { submissionGrid, type SubmissionGrid } from "@/app/lib/forms/report";
-import { carrierFor, type CarrierKey } from "./carriers";
+import { type CarrierKey } from "./carriers";
+import { carrierOfTown, carrierOverrides } from "./town-carrier";
 
 /**
  * الدفعة محوّلة لطلبيات توصيل.
@@ -126,8 +127,12 @@ function problemsOf(parcel: Omit<Parcel, "problems">, detail: string) {
   if (parcel.address.length < 3) {
     problems.push("العنوان أقصر من 3 حروف");
   }
-  if (parcel.region === null) {
-    problems.push(`بلد مش بقائمة المناطق: ${parcel.town || "بلا بلد"}`);
+  // 🔑 **الوقفة على الشركة مش على المنطقة.** البلد اللي وسام حدّد
+  // شركتها بإيده إلها سائق حتى لو مش بجدول المناطق — فوقفها كان
+  // بيرفض قرار مأخوذ. والنص بيقول وين ينتحلّ: العمود بتقرير
+  // الاستمارات، مش ملف كود.
+  if (parcel.carrier === null) {
+    problems.push(`ما حدّدنا شركة التوصيل لـ«${parcel.town || "بلا بلد"}» — حدّدها بعمود «شركة التوصيل» بالتقرير`);
   }
   return problems;
 }
@@ -163,6 +168,8 @@ export function planParcels(formId: number): ParcelPlan | null {
   }
 
   const addressColumn = findAddressColumn(grid);
+  // قراءة وحدة للدفعة كلها بدل استعلام لكل صفّ.
+  const overrides = carrierOverrides();
   const parcels: Parcel[] = [];
   const warnings = new Map<number, string[]>();
 
@@ -185,7 +192,7 @@ export function planParcels(formId: number): ParcelPlan | null {
       address: carrierAddress(town, detail),
       notes: (row.notes.sending ?? "").trim(),
       region: place?.region ?? null,
-      carrier: carrierFor(place?.region ?? null)
+      carrier: carrierOfTown([arabicTown, row.hebrew.city], overrides)
     };
 
     parcels.push({ ...base, problems: problemsOf(base, detail) });

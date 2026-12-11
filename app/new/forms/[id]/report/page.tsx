@@ -31,6 +31,9 @@ import { SortHead } from "./SortHead";
 import { PdfButton } from "./PdfButton";
 import { can } from "@/app/lib/users/permissions";
 import { NOTE_COLUMNS } from "@/app/lib/forms/notes";
+import { CarrierCell } from "./CarrierCell";
+import { carrierOfTown, carrierOverrides } from "@/app/lib/delivery/town-carrier";
+import { normalizeTown } from "@/app/lib/forms/regions";
 
 export const dynamic = "force-dynamic";
 
@@ -158,6 +161,9 @@ export default async function ReportPage({
   // The Arabic town is dropped outright: «البلدة» already carries the same
   // answer in the form the records use, and two town columns is one too many.
   const tail = tailColumns(form.id, grid.columns);
+  // قراءة وحدة للصفحة كلها — القرار على البلد، فكل صفوف نفس البلد
+  // بتقرا من نفس الخريطة.
+  const overrides = carrierOverrides();
   // Afkar's own columns go straight after the phone, which is where the
   // work happens: you read who she is, then you write what you decided.
   const afterPhone = phoneColumn(form.id, grid.columns);
@@ -167,17 +173,22 @@ export default async function ReportPage({
   // Headings, cells and widths walk this one list in this one order. The
   // note columns are not answers, so they ride as a marker in the same
   // list rather than as a second list that could fall out of step.
-  type Slot = { answer: number } | { note: (typeof NOTE_COLUMNS)[number] };
+  type Slot = { answer: number } | { note: (typeof NOTE_COLUMNS)[number] } | { carrier: true };
   const rest: Slot[] = [];
+  // عمود «شركة التوصيل» بيركب مع أعمدة أفكار الداخلية: هو قرارنا إحنا
+  // مش جواب المنتسبة، **وما بيطلع بولا ملف** — لا Excel ولا وورد ولا
+  // PDF. هديك الملفات بتروح للعصّارة ولشركة التوصيل، ومين بيوصّل
+  // لوين شغلنا الداخلي.
+  const ours: Slot[] = [...NOTE_COLUMNS.map((note) => ({ note }) as Slot), { carrier: true }];
   for (const index of shown) {
     rest.push({ answer: index });
     if (index === afterPhone) {
-      for (const note of NOTE_COLUMNS) rest.push({ note });
+      rest.push(...ours);
     }
   }
   // A form with no phone column still gets them, at the end of the answers.
   if (afterPhone === null || !shown.includes(afterPhone)) {
-    for (const note of NOTE_COLUMNS) rest.push({ note });
+    rest.push(...ours);
   }
   for (const index of tail) rest.push({ answer: index });
   // Each note column is a fixed share, paid for out of the same 100 — they
@@ -192,7 +203,7 @@ export default async function ReportPage({
   // the same 100%: the duplicate mark when there is one, and the two
   // Hebrew columns always. A colgroup that is short puts every answer
   // under the wrong heading.
-  const extra = (markColumn ? markWidth : 0) + 18 + NOTE_COLUMNS.length * noteWidth;
+  const extra = (markColumn ? markWidth : 0) + 18 + ours.length * noteWidth;
   // Scaled against the widths actually drawn, not against 100. Dropping a
   // column takes its share of the row with it, and the colgroup came out of
   // production at 95% once — the counts were right, so nothing shifted, but
@@ -225,7 +236,7 @@ export default async function ReportPage({
         ...(grid.nameColumn === null ? [] : [`${pct(answer(grid.nameColumn))}%`]),
         "9%",
         "9%",
-        ...rest.map((slot) => ("note" in slot ? `${noteWidth}%` : `${pct(answer(slot.answer))}%`))
+        ...rest.map((slot) => ("answer" in slot ? `${pct(answer(slot.answer))}%` : `${noteWidth}%`))
       ]
     : [
         `${PX.index}px`,
@@ -234,7 +245,7 @@ export default async function ReportPage({
         ...(grid.nameColumn === null ? [] : [`${PX.name}px`]),
         `${PX.hebrewName}px`,
         `${PX.hebrewCity}px`,
-        ...rest.map((slot) => (`${"note" in slot ? PX.note : toPx(answer(slot.answer))}px`))
+        ...rest.map((slot) => `${"answer" in slot ? toPx(answer(slot.answer)) : PX.note}px`)
       ];
   // A fixed layout needs to be told how wide it is, or «max-content» goes
   // back to measuring the cells.
@@ -382,16 +393,24 @@ export default async function ReportPage({
               )}
               <th>{editable ? <SortHead by="hebrewName" formId={form.id} label="الاسم بالعبرية" /> : "الاسم بالعبرية"}</th>
               <th>{editable ? <SortHead by="city" formId={form.id} label="البلدة" /> : "البلدة"}</th>
-              {rest.map((slot) =>
-                "note" in slot ? (
+              {rest.map((slot) => {
+                if ("carrier" in slot) {
+                  return (
+                    <th className="noteHead" key="carrier">
+                      <span className="thFull">شركة التوصيل</span>
+                      <span className="thShort">شركة التوصيل</span>
+                    </th>
+                  );
+                }
+                return "note" in slot ? (
                   <th className="noteHead" key={`note-${slot.note.key}`}>
                     <span className="thFull">{slot.note.label}</span>
                     <span className="thShort">{slot.note.label}</span>
                   </th>
                 ) : (
                   <ThAnswer index={slot.answer} key={grid.columns[slot.answer]} label={grid.columns[slot.answer]} />
-                )
-              )}
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -462,8 +481,20 @@ export default async function ReportPage({
                     />
                   </>
                 )}
-                {rest.map((slot) =>
-                  "note" in slot ? (
+                {rest.map((slot) => {
+                  if ("carrier" in slot) {
+                    const town = (grid.cityColumn === null ? "" : (row.cells[grid.cityColumn] ?? "")).trim();
+                    return (
+                      <CarrierCell
+                        carrier={carrierOfTown([town, row.hebrew.city], overrides)}
+                        formId={form.id}
+                        key="carrier"
+                        learned={overrides.has(normalizeTown(town)) || overrides.has(normalizeTown(row.hebrew.city))}
+                        town={town || row.hebrew.city}
+                      />
+                    );
+                  }
+                  return "note" in slot ? (
                     <EditableCell
                       answerId={null}
                       className="noteCell"
@@ -474,8 +505,8 @@ export default async function ReportPage({
                     />
                   ) : (
                     answerCell(row, slot.answer)
-                  )
-                )}
+                  );
+                })}
               </tr>
             ))}
           </tbody>
