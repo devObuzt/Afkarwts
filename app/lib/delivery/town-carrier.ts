@@ -55,7 +55,7 @@ export function carrierOfTown(
  * المناطق — مش بيخلّيها فاضية، لأن «ما قرّرت» و«قرّرت إنها بلا شركة»
  * مش نفس الإشي، والتانية ما إلها معنى: كل بلد لازم حدا يوصّلها.
  */
-export function setTownCarrier(town: string, carrier: CarrierKey | null) {
+export function setTownCarrier(town: string, carrier: CarrierKey | null, by = "") {
   const key = normalizeTown(town);
   if (!key) {
     return { ok: false as const, error: "بلا بلد — ما في إشي ينتحفظ عليه." };
@@ -68,10 +68,11 @@ export function setTownCarrier(town: string, carrier: CarrierKey | null) {
   }
 
   db.prepare(
-    `INSERT INTO town_carriers (town, carrier, label, updated_at)
-          VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    `INSERT INTO town_carriers (town, carrier, label, updated_by, updated_at)
+          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
      ON CONFLICT (town)
-       DO UPDATE SET carrier = excluded.carrier, updated_at = CURRENT_TIMESTAMP`
-  ).run(key, carrier, town.trim());
+       DO UPDATE SET carrier = excluded.carrier, updated_by = excluded.updated_by,
+                     updated_at = CURRENT_TIMESTAMP`
+  ).run(key, carrier, town.trim(), by);
   return { ok: true as const, carrier };
 }

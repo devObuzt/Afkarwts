@@ -40,6 +40,9 @@ export function migrateDeliveryTables(db: DatabaseSync) {
       carrier TEXT NOT NULL CHECK (carrier IN ('shad1', 'roadfn')),
       -- الاسم زي ما انكتب أول مرة — للشاشة، عشان المسوّى مش مقروء.
       label TEXT NOT NULL DEFAULT '',
+      -- مين قرّر. القرار بيوجّه شحنات، فالصفّ لحاله ما بيكفي: «ليش
+      -- عارة صارت رود فينيتي؟» بدّها اسم، والسجل بيعطي الوقت والاسم.
+      updated_by TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -73,6 +76,10 @@ export function migrateDeliveryTables(db: DatabaseSync) {
   // قبل «sent»). فبلا الحاجز، إشعار قديم متأخّر بيرجّع الشحنة
   // لحالة سابقة وبتبيّن «بالطريق» بعد ما انسلّمت.
   addColumn(db, "status_seq", "INTEGER NOT NULL DEFAULT 0");
+  // 🔴 `CREATE TABLE IF NOT EXISTS` ما بيضيف عمود لجدول موجود —
+  // و`town_carriers` انبنى على الإنتاج بنشرة قبل هاي، فبلا هالسطر
+  // كل كتابة عليه بترمي «no column named updated_by».
+  addColumn(db, "updated_by", "TEXT NOT NULL DEFAULT ''", "town_carriers");
 
   db.exec(`
     -- بيغطّي الناجح و«ما منعرف»: الاتنين بيقفلوا إعادة الإرسال.
@@ -123,12 +130,12 @@ export function migrateDeliveryTables(db: DatabaseSync) {
 }
 
 /** عمود بينضاف لما يكون ناقص — تشغيله مرتين ما بيضرّ. */
-function addColumn(db: DatabaseSync, name: string, definition: string) {
-  const columns = db.prepare("PRAGMA table_info(delivery_sends)").all() as Array<{ name: string }>;
+function addColumn(db: DatabaseSync, name: string, definition: string, table = "delivery_sends") {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   if (columns.some((column) => column.name === name)) {
     return;
   }
-  db.exec(`ALTER TABLE delivery_sends ADD COLUMN ${name} ${definition}`);
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
 }
 
 /**

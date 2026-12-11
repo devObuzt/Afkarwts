@@ -34,6 +34,18 @@ test("الاختيار بالإيد بيسبق جدول المناطق", async (
   assert.equal(carrierOfTown(["سخنين"]), "roadfn", "قرار وسام بيغلب الجدول");
 });
 
+test("🔑 مين قرّر بينحفظ مع القرار — بلاه «ليش هاي البلد صارت هيك؟» بلا جواب", async () => {
+  const { getDb } = await import("@/app/lib/db");
+  const { setTownCarrier } = await import("@/app/lib/delivery/town-carrier");
+  const { normalizeTown } = await import("@/app/lib/forms/regions");
+
+  setTownCarrier("بلدة القرار", "roadfn", "وسام");
+  const row = getDb()
+    .prepare("SELECT updated_by FROM town_carriers WHERE town = ?")
+    .get(normalizeTown("بلدة القرار")) as { updated_by: string };
+  assert.equal(row.updated_by, "وسام");
+});
+
 test("الشيل بيرجّعها للجدول، مش بيخلّيها فاضية", async () => {
   const { carrierOfTown, setTownCarrier } = await import("@/app/lib/delivery/town-carrier");
 
