@@ -112,3 +112,53 @@ test("🔴 الطلبية اللي بلدها بلا شركة بتضل موقو�
     `وقفة الشركة بتنفكّ: ${after?.parcels[0].problems.join(" | ")}`
   );
 });
+
+test("🔑 التجميع على الشركة: كل شركة سوا، واللي بلا شركة بالآخر — بالاتجاهين", async () => {
+  const { CARRIER_ORDER } = await import("@/app/lib/delivery/carriers");
+  const { carrierOfTown } = await import("@/app/lib/delivery/town-carrier");
+
+  // نفس منطق المسار، معزول: الترتيب على رتبة الشركة، والفاضي ثابت
+  // بالآخر، وجوّا كل شركة الترتيب الحالي بيضل.
+  const rows = [
+    { id: 1, city: "القدس", hebrewCity: "" },
+    // مش «سخنين»: اختبار فوق بهاد الملف حدّد شركتها بالإيد، والملف
+    // بيتشارك قاعدة وحدة — فبلد انتلمست بتكذب على الترتيب.
+    { id: 2, city: "طمرة", hebrewCity: "" },
+    { id: 3, city: "بلد ما بتنعرف", hebrewCity: "" },
+    { id: 4, city: "رهط", hebrewCity: "" },
+    { id: 5, city: "عرابة", hebrewCity: "" }
+  ];
+  const plan = (down: boolean) =>
+    rows
+      .map((row, at) => {
+        const carrier = carrierOfTown([row.city, row.hebrewCity]);
+        const rank =
+          carrier === null
+            ? CARRIER_ORDER.length
+            : down
+              ? CARRIER_ORDER.length - 1 - CARRIER_ORDER.indexOf(carrier)
+              : CARRIER_ORDER.indexOf(carrier);
+        return { id: row.id, at, rank };
+      })
+      .sort((a, b) => a.rank - b.rank || a.at - b.at)
+      .map((item) => item.id);
+
+  // شدوان (طمرة 2، عرابة 5) ← رود فينيتي (القدس 1، رهط 4) ← بلا شركة (3)
+  assert.deepEqual(plan(false), [2, 5, 1, 4, 3]);
+  // معكوس: الشركتين بتنعكسوا، والفاضي بيضل آخر إشي
+  assert.deepEqual(plan(true), [1, 4, 2, 5, 3]);
+});
+
+test("🔴 التجميع بينمسك قبل المقارن الأبجدي، مش بعده", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync("app/api/forms/[id]/order/route.ts", "utf8");
+
+  assert.ok(/SORTABLE = new Set\(\[[^\]]*"carrier"/.test(source), "«carrier» مسموحة بالقائمة المسمّاة");
+  // لو عدّت للمقارن، «شدوان» و«رود فينيتي» بينترتّبوا **أبجدياً** —
+  // بيطلع تجميع شكله صح وترتيبه بالصدفة، وبينكسر أول ما تنضاف شركة
+  // تالتة. فالفرع لازم يرجّع قبل ما يوصل الـcollator.
+  assert.ok(
+    source.indexOf('if (by === "carrier")') < source.indexOf("new Intl.Collator"),
+    "الفرع بيرجّع قبل المقارن الأبجدي"
+  );
+});

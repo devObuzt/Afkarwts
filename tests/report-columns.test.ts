@@ -38,7 +38,7 @@ test("every column drawn in the header is drawn in the body too", () => {
   // فالمرساة صارت اسم العمود مرة وحدة، مش شكل الـ`th`.
   assert.equal((SOURCE.match(/الاسم بالعبرية/g) ?? []).length, 2, "one Hebrew-name heading, in both branches");
   assert.equal((SOURCE.match(/"البلدة"/g) ?? []).length, 2, "one town column, in Hebrew — in both branches");
-  assert.equal((SOURCE.match(/<SortHead/g) ?? []).length, 3, "الاسم · الاسم بالعبرية · البلدة");
+  assert.equal((SOURCE.match(/<SortHead/g) ?? []).length, 4, "الاسم · الاسم بالعبرية · البلدة · شركة التوصيل");
   // The Arabic name stands beside the Hebrew one, pinned, so the two can
   // be read against each other — with no town between them.
   assert.equal((SOURCE.match(/className="colName"/g) ?? []).length, 1, "the name heading");

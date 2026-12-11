@@ -18,7 +18,7 @@ export function SortHead({
   formId,
   label
 }: {
-  by: "name" | "hebrewName" | "city";
+  by: "name" | "hebrewName" | "city" | "carrier";
   formId: number;
   label: string;
 }) {
@@ -47,7 +47,7 @@ export function SortHead({
       className="thSort"
       disabled={busy}
       onClick={() => void sort()}
-      title={`رتّبي أبجدياً حسب ${label}`}
+      title={by === "carrier" ? "جمّعي كل شركة سوا — واللي بلا شركة بالآخر" : `رتّبي أبجدياً حسب ${label}`}
       type="button"
     >
       <span>{label}</span>

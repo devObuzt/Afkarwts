@@ -6,6 +6,8 @@ import { officialOrder } from "@/app/lib/forms/regions";
 import { hebrewNameFor } from "@/app/lib/forms/hebrew-name";
 import { hebrewTownFor } from "@/app/lib/forms/hebrew-town";
 import { arrangedRows, forgetTownOrder, loadTownOrder, saveTownOrder, townSequence } from "@/app/lib/forms/town-order";
+import { CARRIER_ORDER } from "@/app/lib/delivery/carriers";
+import { carrierOfTown, carrierOverrides } from "@/app/lib/delivery/town-carrier";
 
 export const runtime = "nodejs";
 
@@ -13,7 +15,7 @@ export const runtime = "nodejs";
 const MAX_ROWS = 5000;
 
 /** الأعمدة اللي بتنرتّب أبجدياً — قائمة مسمّاة، مش أي إشي بيوصل. */
-const SORTABLE = new Set(["name", "hebrewName", "city"]);
+const SORTABLE = new Set(["name", "hebrewName", "city", "carrier"]);
 
 /**
  * ترتيب سطور التقرير بالسحب.
@@ -81,6 +83,48 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const down = body.dir === "desc";
     const rows = submissionsForOrdering(formId);
+
+    /**
+     * ترتيب على شركة التوصيل: كل شركة سطورها ملمومة، واللي ما إلهم
+     * شركة بالآخر.
+     *
+     * 🔑 **هاد تجميع مش أبجدية.** «شدوان» و«رود فينيتي» ما بينرتّبوا
+     * أبجدياً — بينرتّبوا بترتيب الشركات اللي بالكود، عشان نفس
+     * الشركة تطلع بنفس المحل كل مرة. والعكس بيعكس الشركتين وبس:
+     * **اللي بلا شركة بيضل بالآخر بالاتجاهين**، لأنه مش «آخر
+     * الأبجدية» — هو شغل ناقص، ومحلّه تحت حيث بينشاف.
+     *
+     * وجوّا كل شركة الترتيب الحالي بيضل زي ما هو (`a.at - b.at`)،
+     * فمسار البلاد اللي انترتّب بالسحب ما بينكسر.
+     */
+    if (by === "carrier") {
+      const overrides = carrierOverrides();
+      const rank = (row: (typeof rows)[number]) => {
+        const carrier = carrierOfTown([row.city, row.hebrewCity], overrides);
+        if (carrier === null) {
+          return CARRIER_ORDER.length;
+        }
+        const at = CARRIER_ORDER.indexOf(carrier);
+        return down ? CARRIER_ORDER.length - 1 - at : at;
+      };
+      const ordered = rows
+        .map((row, at) => ({ row, at, rank: rank(row) }))
+        .sort((a, b) => a.rank - b.rank || a.at - b.at)
+        .map((item) => item.row.id);
+
+      setSubmissionOrder(formId, ordered);
+      recordAction({
+        userId: auth.user.id,
+        actor: auth.user.name,
+        action: "lead.edit",
+        subjectType: "submission",
+        subjectId: 0,
+        subjectLabel: `استمارة #${formId}`,
+        detail: `تجميع على شركة التوصيل ${down ? "معكوس" : ""}`.trim()
+      });
+      return NextResponse.json({ ok: true, sorted: ordered.length });
+    }
+
     // الترتيب الأبجدي بلغة العمود: العربي بترتيبه والعبري بترتيبه.
     // `sensitivity: base` بتخلّي الهمزة والألف والتاء المربوطة يقعدوا
     // جنب بعض بدل ما تتفرّق الأسماء على آخر الجدول.

@@ -405,8 +405,14 @@ export default async function ReportPage({
               <th>{editable ? <SortHead by="city" formId={form.id} label="البلدة" /> : "البلدة"}</th>
               {showCarrier && (
                 <th className="noteHead">
-                  <span className="thFull">شركة التوصيل</span>
-                  <span className="thShort">شركة التوصيل</span>
+                  {editable ? (
+                    <SortHead by="carrier" formId={form.id} label="شركة التوصيل" />
+                  ) : (
+                    <>
+                      <span className="thFull">شركة التوصيل</span>
+                      <span className="thShort">شركة التوصيل</span>
+                    </>
+                  )}
                 </th>
               )}
               {rest.map((slot) => {
