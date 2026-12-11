@@ -32,7 +32,7 @@ export default async function CohortPage({
 
   const members = getDb()
     .prepare(
-      `SELECT m.id AS member_id, e.id AS enrollment_id, m.name, m.phone, e.state, e.stop_reason,
+      `SELECT m.id AS member_id, e.id AS enrollment_id, m.name, e.state, e.stop_reason,
               (SELECT COUNT(*) FROM journey_sends s WHERE s.enrollment_id = e.id AND s.state = 'sent') AS sent,
               (SELECT COUNT(*) FROM journey_sends s JOIN messages msg ON msg.id = s.message_id
                 WHERE s.enrollment_id = e.id AND msg.status = 'read') AS read,

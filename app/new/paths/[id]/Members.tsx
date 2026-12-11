@@ -16,12 +16,16 @@ import { hueOf, initials } from "../../format";
  * قائمة طويلة وإنت واقف بنصّها، بتوقع بفراغ وما بتعرف وين صرت.
  */
 
+/**
+ * ⚠️ **بلا تلفون.** الصف بينسرسل كامل للمتصفّح لمّا يعدّي لكلاينت
+ * كومبوننت — فأي حقل مش معروض بيضل بالحمولة بلا سبب. الشاشة بتعرض
+ * الاسم والحالة والعدّادات وبس.
+ */
 export type MemberRow = {
   member_id: number;
   /** معرّف الانتساب — **بيرتّب بالأقدمية**: أكبر رقم = أحدث انتساب. */
   enrollment_id: number;
   name: string;
-  phone: string;
   state: string;
   stop_reason: string | null;
   sent: number;
