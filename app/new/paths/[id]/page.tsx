@@ -5,30 +5,13 @@ import { getDb } from "@/app/lib/db";
 import { journeyFunnel, journeyLabel, stepBreakdown } from "@/app/lib/journeys/report";
 import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
-import { day, hueOf, initials, members as memberCount } from "../../format";
+import { day, members as memberCount } from "../../format";
+import { Members, type MemberRow } from "./Members";
 import { Report } from "./Report";
 import { SendToCarriers } from "./SendToCarriers";
 import { RunControls } from "../RunControls";
 
 export const dynamic = "force-dynamic";
-
-type MemberRow = {
-  member_id: number;
-  name: string;
-  phone: string;
-  state: string;
-  stop_reason: string | null;
-  sent: number;
-  read: number;
-  replied: number;
-};
-
-const STATE: Record<string, { label: string; pill: string }> = {
-  active: { label: "مستمر", pill: "crmPill live" },
-  stopped: { label: "متوقف", pill: "crmPill alert" },
-  completed: { label: "أنهى", pill: "crmPill" },
-  removed: { label: "أُزيل", pill: "crmPill" }
-};
 
 export default async function CohortPage({
  params }: { params: Promise<{ id: string }> }) {
@@ -49,7 +32,7 @@ export default async function CohortPage({
 
   const members = getDb()
     .prepare(
-      `SELECT m.id AS member_id, m.name, m.phone, e.state, e.stop_reason,
+      `SELECT m.id AS member_id, e.id AS enrollment_id, m.name, m.phone, e.state, e.stop_reason,
               (SELECT COUNT(*) FROM journey_sends s WHERE s.enrollment_id = e.id AND s.state = 'sent') AS sent,
               (SELECT COUNT(*) FROM journey_sends s JOIN messages msg ON msg.id = s.message_id
                 WHERE s.enrollment_id = e.id AND msg.status = 'read') AS read,
@@ -60,7 +43,12 @@ export default async function CohortPage({
         WHERE e.journey_id = ?
         ORDER BY CASE e.state WHEN 'stopped' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, m.name`
     )
-    .all(journeyId) as MemberRow[];
+    .all(journeyId)
+    // 🔴 **صفوف `node:sqlite` مش كائنات عادية — بروتوتايبها `null`.**
+    // بتقرا وبتطبع زي أي كائن، بس ما بتعدّي من سيرفر كومبوننت لكلاينت
+    // كومبوننت: React بترمي «Only plain objects … can be passed». والبناء
+    // ما بيمسكها — التايب نفسه، والعطل وقت التشغيل.
+    .map((row) => ({ ...(row as MemberRow) })) as MemberRow[];
 
   return (
     <div className="crmPage wide">
@@ -130,34 +118,7 @@ export default async function CohortPage({
 
       <div className="crmSplit">
         <div className="main">
-          <section className="crmCard" data-tone="clay">
-            <header>
-              <span className="crmDot" />
-              <h2>المنتسبين</h2>
-              <span className="crmPill tone spacer">{members.length}</span>
-            </header>
-            {members.length === 0 ? (
-              <p className="crmEmpty">ولا وحدة بالمجموعة لهلق.</p>
-            ) : (
-              members.map((row) => (
-                <Link className="crmRow" href={`/new/people/${row.member_id}`} key={row.member_id}>
-                  <span className="crmAvatar" data-hue={hueOf(row.name)}>
-                    {initials(row.name)}
-                  </span>
-                  <span className="grow">
-                    <span className="crmRowTitle" style={{ display: "block" }}>
-                      {row.name}
-                    </span>
-                    <span className="crmRowDetail" style={{ display: "block" }}>
-                      {row.sent} أُرسلت · {row.read} قُرئت · {row.replied} ردّ
-                      {row.stop_reason ? ` · ${row.stop_reason}` : ""}
-                    </span>
-                  </span>
-                  <span className={STATE[row.state]?.pill ?? "crmPill"}>{STATE[row.state]?.label ?? row.state}</span>
-                </Link>
-              ))
-            )}
-          </section>
+          <Members rows={members} />
         </div>
 
         <div className="side">

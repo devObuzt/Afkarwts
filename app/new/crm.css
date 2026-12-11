@@ -456,6 +456,44 @@
   margin-inline-start: auto;
 }
 
+/* عنوان الكرت ككبسة طيّ — **بتاخد عرض الهيدر كلّه**، فالكبسة هي السطر
+   نفسه مش أيقونة صغيرة لازم تصطادها. والشكل ما بيتغيّر: نفس الوش ونفس
+   الحرف، بس صار إله مؤشر وتركيز. */
+.crm .crmCardToggle {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.crm .crmCardToggle:focus-visible {
+  outline: 2px solid var(--tone-mid);
+  outline-offset: 3px;
+}
+
+.crm .crmChevron {
+  margin-inline-start: 8px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--tone-ink);
+  opacity: 0.7;
+  transition: transform 0.18s ease;
+}
+
+.crm .crmChevron[data-open="no"] {
+  transform: rotate(-90deg);
+}
+
+/* ⚠️ **الشريط العلوي لاصق بـ58px** — فسكرول على «أعلى السكشن» بيحط
+   العنوان تحته بالضبط: السكشن بينطوي وبتحسّ إنك وقعت بمكان تاني. */
+.crm .crmCollapsible {
+  scroll-margin-top: 72px;
+}
+
 .crm .crmPad {
   padding: 18px 20px;
 }
