@@ -1,4 +1,5 @@
 import { requireUser } from "@/app/lib/users/current";
+import { can } from "@/app/lib/users/permissions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/app/lib/db";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CohortPage({
  params }: { params: Promise<{ id: string }> }) {
-  await requireUser("journeys.view");
+  const user = await requireUser("journeys.view");
 
   const journeyId = Number((await params).id);
   const journey = getJourney(journeyId);
@@ -66,7 +67,11 @@ export default async function CohortPage({
         </div>
         {/* الضمّ جنب اسم المسار: هون بتعرف على أي مسار إنت واقف — وكبسة
             «أضف» بعيدة عن اسمه هي كبسة بتضيف على مسار ما حدا أكّده. */}
-        <AddMembers journeyId={journeyId} />
+        {/* نفس شروط المسار بالخادم — كبسة بترجّع 403 دايماً أسوأ من
+            كبسة مش موجودة. */}
+        {can(user, "journeys.manage") && can(user, "people.edit") && can(user, "people.all") && (
+          <AddMembers journeyId={journeyId} />
+        )}
       </header>
 
       {/* 🔑 تقرير الاستمارات مش بس تقرير — هو مصدر اللي بينبعت لشركات
