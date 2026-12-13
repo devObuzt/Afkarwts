@@ -214,7 +214,6 @@ function stacksOf(placed: Placed[]) {
 export function kitDoc(grid: SubmissionGrid, kit: KitKey, at = new Date()): WordDoc {
   const spec = KITS[kit];
   const tables: WordDoc["tables"] = [];
-  let index = 0;
 
   for (const stack of stacksOf(routeRows(grid))) {
     const parts: Placed[][] = [];
@@ -223,7 +222,16 @@ export function kitDoc(grid: SubmissionGrid, kit: KitKey, at = new Date()): Word
     }
 
     parts.forEach((part, at) => {
-      const first = index + 1;
+      /**
+       * 🔑 **كل ورقة بتبلّش من 1** (قرار وسام). الورقة بتروح مع واحد
+       * بيعبّي خمسين كرتونة وبيعدّهن بإيده — فأرقام 51 لـ100 بتخلّيه
+       * يطرح قبل كل عدّة، والآخر ما بيقول «خمسين» إلا بالحساب.
+       *
+       * واللي انخسر بالتبديل: آخر رقم بآخر ورقة ما عاد مجموع الكراتين
+       * بالملف كله. محلّه صار «חלק X מתוך Y» — وهو بيقول نفس الإشي
+       * وما بيلزمه ترقيم متواصل عشان يشتغل.
+       */
+      let index = 0;
       const rows: WordRow[] = [];
 
       for (const block of blocksOf(part)) {
@@ -237,10 +245,8 @@ export function kitDoc(grid: SubmissionGrid, kit: KitKey, at = new Date()): Word
         }
       }
 
-      // The numbering runs 1..N across the whole file, so a loose sheet
-      // still says where it sits and the last number is the box count.
       tables.push({
-        note: `${stack.name}חלק ${at + 1} מתוך ${parts.length} · שורות ${first}–${index} (${part.length})`,
+        note: `${stack.name}חלק ${at + 1} מתוך ${parts.length} · שורות 1–${index} (${part.length})`,
         rows
       });
     });

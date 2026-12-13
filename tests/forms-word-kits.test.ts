@@ -110,14 +110,17 @@ function bands(rows: WordRow[]) {
   return rows.filter((row): row is { heading: string } => !Array.isArray(row)).map((row) => row.heading);
 }
 
-test("both lists hold every row, numbered straight through", () => {
+test("both lists hold every row, and every table counts from one", () => {
   for (const kit of ["juices", "delivery"] as const) {
     const doc = kitDoc(SAMPLE, kit);
     const cells = cellRows(allRows(doc));
     assert.equal(cells.length, 2);
+    // السطرين بكومتين: «כפר קאסם» بالمركز و«טירה-משולש» بلا منطقة —
+    // فكل وحدة ورقة لحالها، وكل ورقة بتبلّش من 1.
+    assert.equal(doc.tables.length, 2);
     assert.deepEqual(
       cells.map((row) => row[0]),
-      ["1.", "2."]
+      ["1.", "1."]
     );
     // Every row is as wide as the header, or the columns slide sideways.
     for (const row of cells) {
@@ -149,10 +152,12 @@ test("the file comes out in route order, whatever order the screen is in", () =>
   // 🔴 The West Bank is its own band at the end, never a tail on
   // Jerusalem: the driver who works inside the Green Line cannot take it.
   assert.deepEqual(bands(rows), ["הצפון — 1", "המרכז — 1", "הדרום — 1", "ירושלים — 1", "הגדה — 1", "ללא אזור — 1"]);
-  // The numbering runs through the bands, so the last number is the count.
+  // الترقيم بيمرق على شرائط المناطق جوّا نفس الورقة (1–4 بالداخل)،
+  // **وبيرجع لـ1 مع كل ورقة جديدة** — الضفة وبلا منطقة ورقتين منفصلتين
+  // لأنهن بيروحوا مع سواقين تانيين.
   assert.deepEqual(
     cellRows(rows).map((row) => row[0]),
-    ["1.", "2.", "3.", "4.", "5.", "6."]
+    ["1.", "2.", "3.", "4.", "1.", "1."]
   );
 });
 
@@ -186,14 +191,17 @@ test("the list is handed out in fifties, and the remainder is its own table", ()
     doc.tables.map((table) => table.note),
     [
       "חלק 1 מתוך 3 · שורות 1–50 (50)",
-      "חלק 2 מתוך 3 · שורות 51–100 (50)",
-      "חלק 3 מתוך 3 · שורות 101–123 (23)"
+      "חלק 2 מתוך 3 · שורות 1–50 (50)",
+      "חלק 3 מתוך 3 · שורות 1–23 (23)"
     ]
   );
-  // 🔴 The numbering never restarts: row 51 is row 51 on whichever sheet
-  // it lands, and the last number is how many boxes leave.
-  assert.equal(cellRows(doc.tables[1].rows)[0][0], "51.");
-  assert.equal(cellRows(doc.tables[2].rows).at(-1)?.[0], "123.");
+  // 🔑 **كل ورقة بتبلّش من 1 وبتخلص على عددها** (قرار وسام) — الورقة
+  // بتروح مع واحد بيعبّي خمسين كرتونة وبيعدّهن بإيده، وأرقام 51 لـ100
+  // بتخلّيه يطرح قبل كل عدّة.
+  assert.equal(cellRows(doc.tables[1].rows)[0][0], "1.");
+  assert.equal(cellRows(doc.tables[1].rows).at(-1)?.[0], "50.");
+  assert.equal(cellRows(doc.tables[2].rows)[0][0], "1.");
+  assert.equal(cellRows(doc.tables[2].rows).at(-1)?.[0], "23.");
 });
 
 test("🔴 the West Bank starts its own table however short it is", () => {
@@ -213,8 +221,11 @@ test("🔴 the West Bank starts its own table however short it is", () => {
   assert.equal(doc.tables.length, 3);
   assert.deepEqual(
     doc.tables.map((table) => table.note),
-    ["חלק 1 מתוך 1 · שורות 1–4 (4)", "הגדה · חלק 1 מתוך 1 · שורות 5–6 (2)", "ללא אזור · חלק 1 מתוך 1 · שורות 7–7 (1)"]
+    ["חלק 1 מתוך 1 · שורות 1–4 (4)", "הגדה · חלק 1 מתוך 1 · שורות 1–2 (2)", "ללא אזור · חלק 1 מתוך 1 · שורות 1–1 (1)"]
   );
+  // والكومة التانية بتبلّش من 1 كمان، مش من 5 — الورقة اللي بتروح
+  // لسائق الضفة إلها عدّتها الخاصة.
+  assert.equal(cellRows(doc.tables[1].rows)[0][0], "1.");
   assert.deepEqual(bands(doc.tables[1].rows), ["הגדה — 2"]);
 });
 
