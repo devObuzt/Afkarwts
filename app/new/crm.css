@@ -2423,6 +2423,30 @@ body.isResizing * {
   color: var(--ink);
 }
 
+/* «＋» — جهة اتصال جديدة. بآخر سطر اللوحة عشان ما يزاحم عدّاد
+   غير المقروء، وبنفس قياس زر الطي حتى يقرا الاتنين كطقم. */
+.crm .waNew {
+  margin-inline-start: auto;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--forest);
+  background: var(--pale);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.crm .waNew:hover {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #fff;
+}
+
 /* `input.waSearch`, not `.waSearch`: the generic `.crm input[type=search]`
    rule is an attribute selector and outranked a plain class, so width:100%
    won and the box hung 10px off the end of the rail. */

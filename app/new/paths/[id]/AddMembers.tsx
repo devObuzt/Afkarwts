@@ -31,6 +31,39 @@ type PathAction = { key: string; kind: "step" | "form"; stepId: number | null; l
 
 type GroupOption = { id: number; name: string; count: number };
 
+type Product = { key: string; label: string; detail: string; kind: "path" | "addon" };
+
+type PaymentCandidate = {
+  id: number;
+  paidOn: string;
+  amount: number;
+  clientName: string;
+  clientPhone: string;
+  matchedBy: "phone" | "name";
+  takenBy: { id: number; name: string } | null;
+};
+
+/**
+ * اللي بيلزم شاشتَي الدفع والمنتَج — بيجي مع المعاينة، وبس لما يكون
+ * السطر واحد.
+ */
+type Single = {
+  memberId: number | null;
+  hebrewName: string;
+  products: Product[];
+  maySeeIncome: boolean;
+  payments: PaymentCandidate[];
+};
+
+/** نفس لائحة `ConvertToMember` — وسيلة الدفع كما بتنكتب بمورنينج. */
+const METHODS: Array<{ code: number; label: string }> = [
+  { code: 1, label: "نقداً" },
+  { code: 2, label: "شيك" },
+  { code: 3, label: "بطاقة" },
+  { code: 4, label: "حوالة" },
+  { code: 5, label: "بِت / أبل پاي" }
+];
+
 type Decision = "use" | "replace" | "both" | "skip";
 
 type Outcome = {
@@ -39,6 +72,10 @@ type Outcome = {
   skipped: number;
   queued: number;
   problems: Array<{ name: string; phone: string; error: string }>;
+  /** التحويل لمنتسب، لما ينطلب مع الضمّ. */
+  converted?: { labels: string[]; linkedPayment: boolean } | null;
+  /** الضمّ نجح والتحويل لأ — بينعرض بدل ما ينبلع. */
+  convertError?: string | null;
 };
 
 const DECISIONS: Array<{ key: Decision; label: string; note: string }> = [
@@ -76,7 +113,7 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<"one" | "bulk" | null>(null);
-  const [step, setStep] = useState<"input" | "review" | "done">("input");
+  const [step, setStep] = useState<"input" | "review" | "pay" | "product" | "done">("input");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -91,6 +128,14 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [picked, setPicked] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+
+  // الدفع والمنتَج — نفس خطوات «تحويل لمنتسب»، وبتنعرض للواحد وبس.
+  const [single, setSingle] = useState<Single | null>(null);
+  const [hebrew, setHebrew] = useState("");
+  const [paid, setPaid] = useState<boolean | null>(null);
+  const [method, setMethod] = useState<number | null>(null);
+  const [paymentId, setPaymentId] = useState<number | null>(null);
+  const [products, setProducts] = useState<string[]>([]);
 
   useEffect(() => setMounted(true), []);
 
@@ -112,6 +157,12 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
       setError("");
       setOutcome(null);
       setRows([]);
+      setSingle(null);
+      setHebrew("");
+      setPaid(null);
+      setMethod(null);
+      setPaymentId(null);
+      setProducts([]);
       try {
         const response = await fetch(`/api/journeys/${journeyId}/members`);
         const body = await response.json();
@@ -152,6 +203,9 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
       // كل اللي عملـه المسار معلّم افتراضياً — القرار هو الشيل.
       setPicked((body.actions as PathAction[]).map((action) => action.key));
       setDecisions(Object.fromEntries(planned.map((row) => [row.index, "use" as Decision])));
+      const context = (body.single ?? null) as Single | null;
+      setSingle(context);
+      setHebrew(context?.hebrewName ?? "");
       setStep("review");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "فشلت المعاينة.");
@@ -178,7 +232,12 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
             .filter((key) => key.startsWith("step:"))
             .map((key) => Number(key.slice(5)))
             .filter((id) => Number.isInteger(id)),
-          formLink: picked.includes("form")
+          formLink: picked.includes("form"),
+          // بلا منتَج = بلا تحويل. الضمّ لحاله بيضل يشتغل زي ما كان،
+          // فالمسار السريع «ضيفه وبس» ما انكسر.
+          convert: products.length
+            ? { paid: paid === true, method, paymentId, products, hebrewName: hebrew.trim() }
+            : undefined
         })
       });
       const body = await response.json();
@@ -431,6 +490,18 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                       </>
                     )}
 
+                    {/* الاسم العبري — نفس حقل «تحويل لمنتسب». بيروح
+                        على القوائم وعلى شركات التوصيل، فمقترح وقابل
+                        للتصحيح هون أرخص من تصحيحه بعد ما تطلع ورقة. */}
+                    {single && joining + touching > 0 && (
+                      <label className="addField">
+                        <span>
+                          بالعبري — مقترح آلياً، <strong>عدّله إذا غلط</strong>
+                        </span>
+                        <input dir="rtl" onChange={(event) => setHebrew(event.target.value)} value={hebrew} />
+                      </label>
+                    )}
+
                     {error && <p className="crmError">{error}</p>}
 
                     <div className="crmModalRow">
@@ -440,10 +511,152 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                       <button
                         className="crmBtn primary"
                         disabled={busy || joining + touching === 0}
-                        onClick={() => void apply()}
+                        onClick={() => (single ? setStep("pay") : void apply())}
                         type="button"
                       >
-                        {busy ? "عم نضيف…" : joining > 0 ? `أضف ${joining}` : `حدّث ${touching}`}
+                        {single ? "التالي — الدفع" : busy ? "عم نضيف…" : joining > 0 ? `أضف ${joining}` : `حدّث ${touching}`}
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {/* الدفع — نفس شاشة «تحويل لمنتسب» بالحرف. */}
+                {step === "pay" && single && (
+                  <>
+                    <h3>الدفع</h3>
+                    <div className="cnvAsk">
+                      <span>دَفَع؟</span>
+                      <button
+                        className={paid === true ? "crmBtn primary" : "crmBtn"}
+                        onClick={() => setPaid(true)}
+                        type="button"
+                      >
+                        آه
+                      </button>
+                      <button
+                        className={paid === false ? "crmBtn primary" : "crmBtn"}
+                        onClick={() => {
+                          setPaid(false);
+                          setMethod(null);
+                          setPaymentId(null);
+                        }}
+                        type="button"
+                      >
+                        لسّه
+                      </button>
+                    </div>
+
+                    {paid === true && (
+                      <>
+                        <label className="addField">
+                          <span>وسيلة الدفع</span>
+                          <select
+                            onChange={(event) => setMethod(Number(event.target.value) || null)}
+                            value={method ?? ""}
+                          >
+                            <option value="">اختاري…</option>
+                            {METHODS.map((item) => (
+                              <option key={item.code} value={item.code}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        {/* احتمالات مش حكم — المطابقة بالاسم لحالها
+                            عملت حسابات مكرّرة. الأدمن بيوثّق وحدة. */}
+                        <div className="cnvMatch">
+                          <span className="crmRowDetail">
+                            {!single.maySeeIncome
+                              ? "دفاتر مورنينج ما بتنعرض بصلاحيتك — سجّلي الوسيلة وبس، والربط بيعمله المالك."
+                              : single.payments.length
+                                ? "دفعات من مورنينج ممكن تكون إلها — وثّقي وحدة:"
+                                : "ما لقينا دفعة بمورنينج على هاد الرقم ولا الاسم."}
+                          </span>
+                          {single.payments.map((item) => (
+                            <button
+                              className={paymentId === item.id ? "cnvPay on" : "cnvPay"}
+                              key={item.id}
+                              onClick={() => setPaymentId(paymentId === item.id ? null : item.id)}
+                              type="button"
+                            >
+                              <span className="cnvPayTop">
+                                <strong>{Math.round(item.amount)} ش.ج</strong>
+                                <span className="crmLtr">{item.paidOn}</span>
+                                <span className={item.matchedBy === "phone" ? "crmPill live" : "crmPill"}>
+                                  {item.matchedBy === "phone" ? "بالرقم" : "بالاسم"}
+                                </span>
+                              </span>
+                              <span className="crmRowDetail">
+                                {item.clientName} · <span className="crmLtr">{item.clientPhone}</span>
+                                {item.takenBy ? ` · ⚠️ مربوطة بـ${item.takenBy.name}` : ""}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {error && <p className="crmError">{error}</p>}
+
+                    <div className="crmModalRow">
+                      <button className="crmBtn quiet" onClick={() => setStep("review")} type="button">
+                        رجوع
+                      </button>
+                      {/* المسار السريع محفوظ: اللي بدّه يضمّ وبس ما
+                          بينحبس بشاشة دفع ما إلها جواب عنده. */}
+                      <button className="crmBtn quiet" disabled={busy} onClick={() => void apply()} type="button">
+                        {busy ? "عم نضيف…" : "ضمّه وبس"}
+                      </button>
+                      <button
+                        className="crmBtn primary"
+                        disabled={paid === null}
+                        onClick={() => setStep("product")}
+                        type="button"
+                      >
+                        التالي — المنتَج
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {/* المنتَج — بينحفظ كملصق، والمرحلة بتصير «منتسب». */}
+                {step === "product" && single && (
+                  <>
+                    <h3>المنتَج</h3>
+                    <p className="crmRowDetail" style={{ marginTop: 0 }}>
+                      بينحفظ كملصق على المحادثة وبيخلّيه منتسب. بتقدري تختاري أكثر من واحد.
+                    </p>
+                    <div className="cnvProducts">
+                      {single.products.map((product) => {
+                        const on = products.includes(product.key);
+                        return (
+                          <button
+                            className={on ? "cnvProduct on" : "cnvProduct"}
+                            key={product.key}
+                            onClick={() =>
+                              setProducts((current) =>
+                                on ? current.filter((item) => item !== product.key) : [...current, product.key]
+                              )
+                            }
+                            type="button"
+                          >
+                            <span className="cnvProductName">{product.label}</span>
+                            <span className="cnvProductKind">{product.kind === "path" ? "مسار" : "إضافة"}</span>
+                            <span className="cnvProductDetail">{product.detail}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {error && <p className="crmError">{error}</p>}
+
+                    <div className="crmModalRow">
+                      <button className="crmBtn quiet" onClick={() => setStep("pay")} type="button">
+                        رجوع
+                      </button>
+                      <button className="crmBtn primary" disabled={busy} onClick={() => void apply()} type="button">
+                        {busy ? "عم نضيف…" : products.length ? "أضف وحوّله لمنتسب" : "أضف بلا منتَج"}
                       </button>
                     </div>
                   </>
@@ -457,6 +670,16 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                       {outcome.updated > 0 && <li>{outcome.updated} انتحدّثت بياناتهم</li>}
                       {outcome.skipped > 0 && <li>{outcome.skipped} انتجاهلوا</li>}
                       {outcome.queued > 0 && <li>{outcome.queued} رسالة تعويض بالطابور</li>}
+                      {outcome.converted && (
+                        <li>
+                          صار منتسب ·{" "}
+                          {outcome.converted.labels
+                            .map((key) => single?.products.find((item) => item.key === key)?.label ?? key)
+                            .join(" + ")}
+                          {outcome.converted.linkedPayment ? " · وانربطت دفعة من مورنينج" : ""}
+                        </li>
+                      )}
+                      {outcome.convertError && <li>⚠️ انضمّ بس ما انحوّل لمنتسب: {outcome.convertError}</li>}
                       {outcome.problems.map((problem, index) => (
                         <li key={index}>
                           ⚠️ {problem.name || problem.phone}: {problem.error}

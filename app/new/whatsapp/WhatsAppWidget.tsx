@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { recordClock, recordingMime, transcodeToMp3 } from "@/app/lib/voice-note";
 import { colourForLabel, inkOnLabel } from "@/app/lib/labels/colours";
 import { ConvertToMember } from "./ConvertToMember";
+import { NewContact } from "./NewContact";
 import { ago, dialRegion, hueOf, initials, preview } from "../format";
 
 type Thread = {
@@ -683,6 +684,29 @@ export function WhatsAppWidget({
           </button>
           <span className="waTitle">واتساب</span>
           {unreadTotal > 0 && <span className="crmPill alert">{unreadTotal}</span>}
+          {/* جهة اتصال جديدة بتنفتح محادثتها على طول — القائمة ما
+              بتعرض مين بلا رسالة، فاستنيانها بيخفي اللي انضاف. */}
+          <NewContact
+            onOpen={(member) => {
+              setOpenId(member.id);
+              setOpenThread({
+                memberId: member.id,
+                name: member.name,
+                phone: member.phone,
+                unread: 0,
+                lastAt: "",
+                lastBody: "",
+                lastType: "text",
+                lastFilename: "",
+                lastDirection: "outgoing",
+                // بلا رسالة داخلة = بلا نافذة ٢٤ ساعة. القالب هو
+                // الطريق الوحيد، والشاشة بتعرضه لحالها على هالحالة.
+                windowOpen: false,
+                labels: []
+              });
+              void loadThreads();
+            }}
+          />
         </div>
 
         <input
