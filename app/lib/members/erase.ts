@@ -1,4 +1,4 @@
-import { deleteMember, getMember, normalizePhone } from "../db";
+import { deleteMember, getMember, phoneMatches } from "../db";
 import { deletePersonFile, listPersonFiles } from "../person-files";
 
 /**
@@ -18,7 +18,7 @@ export function eraseMember(memberId: number, confirmPhone: string) {
     return { ok: false as const, error: "هذا المنتسب غير موجود." };
   }
 
-  if (!confirmPhone || normalizePhone(confirmPhone) !== member.phone) {
+  if (!confirmPhone || !phoneMatches(confirmPhone, member.phone)) {
     return { ok: false as const, error: "الرقم ما بيطابق رقم هذا المنتسب." };
   }
 

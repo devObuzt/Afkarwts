@@ -187,3 +187,28 @@ test("every table that names a member is accounted for when she is deleted", asy
   const forgotten = pointingAtMembers.filter((table) => !covered.has(table));
   assert.deepEqual(forgotten, [], `these tables would be left pointing at a deleted member: ${forgotten.join(", ")}`);
 });
+
+/**
+ * 🔴 تأكيد الحذف كان بينهار بدل ما يرفض.
+ *
+ * انكشف بالفحص 17.12: `normalizePhone` **بترمي** على `05…`، فكتابة
+ * الرقم زي ما الناس بتكتبه كانت بتطلّع 500 بجسم فاضي والشاشة بتقول
+ * «ما زبط الحذف» — بينما الرقم صح. الحذف كان شغّال بصيغة `+972…` وبس.
+ */
+test("الرقم المحلي بيتقبل بالتأكيد — زي ما الناس بتكتبه", async () => {
+  const { deleteMember, getMember, createMember } = await import("@/app/lib/db");
+  const person = createMember({ name: "محلّي", phone: "+972500000201", notes: "" });
+
+  const result = deleteMember(person.id, "0500000201");
+  assert.equal(result.ok, true);
+  assert.equal(getMember(person.id), null);
+});
+
+test("ورقم مش مقروء بيرجّع «ما بيطابق» مش انهيار", async () => {
+  const { deleteMember, getMember, createMember } = await import("@/app/lib/db");
+  const person = createMember({ name: "سليم", phone: "+972500000202", notes: "" });
+
+  const result = deleteMember(person.id, "لأ");
+  assert.equal(result.ok, false);
+  assert.ok(getMember(person.id), "الصف لازم يضل موجود");
+});

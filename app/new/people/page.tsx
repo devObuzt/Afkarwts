@@ -1,12 +1,13 @@
 import { requireUser } from "@/app/lib/users/current";
 import Link from "next/link";
 import { listLabels } from "@/app/lib/labels/store";
-import { KIND_LABEL, KIND_TONE, type LabelKind } from "@/app/lib/labels/kinds";
+import { KIND_LABEL, type LabelKind } from "@/app/lib/labels/kinds";
 import { can } from "@/app/lib/users/permissions";
 import { countOptedOut } from "@/app/lib/members/opt-out";
 import { listPeople } from "@/app/lib/people";
-import { ago, hueOf, initials, people as peopleCount } from "../format";
+import { people as peopleCount } from "../format";
 import { AddPerson } from "./AddPerson";
+import { PeopleRows } from "./PeopleRows";
 
 export const dynamic = "force-dynamic";
 
@@ -122,55 +123,7 @@ export default async function PeoplePage({
         )}
       </section>
 
-      <section className="crmCard">
-        {people.length === 0 ? (
-          <p className="crmEmpty">لا توجد نتائج. جرّب اسماً أقصر أو أزل الفلتر.</p>
-        ) : (
-          people.map((person) => (
-            <Link className="crmRow" href={`/new/people/${person.id}`} key={person.id}>
-              <span className="crmAvatar" data-hue={hueOf(person.name)}>
-                {initials(person.name.trim() || person.phone)}
-              </span>
-              <span className="grow">
-                <span className="crmRowTitle" style={{ display: "block" }}>
-                  {person.name.trim() || person.phone}
-                  {person.unread > 0 && (
-                    <span className="crmPill alert" style={{ marginInlineStart: 8 }}>
-                      {person.unread} جديد
-                    </span>
-                  )}
-                  {person.optOutAt && (
-                    <span className="crmPill warn" style={{ marginInlineStart: 8 }} title={`طلب إيقاف الرسائل ${ago(person.optOutAt)}`}>
-                      أوقف الرسائل
-                    </span>
-                  )}
-                </span>
-                <span className="crmRowDetail" style={{ display: "block" }}>
-                  <span className="crmLtr">{person.phone}</span>
-                  {person.city ? ` · ${person.city}` : ""}
-                  {person.coach ? ` · ${person.coach}` : ""}
-                  {person.files ? ` · ${person.files} ملف` : ""}
-                </span>
-                {person.labels.length > 0 && (
-                  <span style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 }}>
-                    {person.labels.slice(0, 4).map((label) => (
-                      <span
-                        className="crmPill"
-                        data-tone={KIND_TONE[label.kind as LabelKind] ?? "forest"}
-                        key={label.id}
-                        style={{ background: "var(--tone-wash)", color: "var(--tone-ink)", fontSize: 11 }}
-                      >
-                        <bdi>{label.name}</bdi>
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </span>
-              <span className="crmWhen">{person.lastAt ? ago(person.lastAt) : "بلا محادثة"}</span>
-            </Link>
-          ))
-        )}
-      </section>
+      <PeopleRows canDelete={can(user, "people.delete")} people={people} />
 
       {pages > 1 && (
         <nav className="crmSearch" style={{ justifyContent: "space-between" }}>

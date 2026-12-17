@@ -170,7 +170,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             phone: single.phone,
             convert: body.convert,
             // من الجلسة، مش من الحمولة.
-            mayLinkPayment: can(auth.user, "income.view")
+            mayLinkPayment: can(auth.user, "income.view"),
+            groupId: journey.groupId
           },
           auth.user.id
         )
@@ -189,6 +190,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           converted.labels.join(" + "),
           body.convert?.paid ? "دافع" : "غير دافع",
           converted.linkedPayment ? "وانربطت دفعة من مورنينج" : "",
+          converted.marked.length ? `وانعلّم بالتقرير: ${converted.marked.join(" + ")}` : "",
           `بالضمّ على مسار ${journeyId}`
         ]
           .filter(Boolean)

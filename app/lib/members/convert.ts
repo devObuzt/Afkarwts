@@ -1,6 +1,7 @@
 import { getDb, getMember, type Member } from "../db";
 import { hebrewNameFor } from "../forms/hebrew-name";
 import { ensureManagedLabel, addLabel } from "../labels/store";
+import { markNotesForMember, type NoteKey } from "../forms/notes";
 import { isCandidateFor, linkPayment } from "./payment-match";
 import { PRODUCTS } from "./products";
 
@@ -37,6 +38,14 @@ export type ConvertInput = {
    */
   cleanGroupId?: number | null;
   /**
+   * مجموعة الدفعة اللي استمارتها بدها تتعلّم أعمدة المنتَج.
+   *
+   * بتنشتق من `cleanGroupId` لو ما انبعتت. بتنبعت لحالها لما تكون
+   * المنتسبة **أصلاً** بالمجموعة — زي الضمّ على مسار — فما في داعي
+   * نضمّها من جديد عشان نلاقي استمارتها.
+   */
+  formGroupId?: number | null;
+  /**
    * هل بيقدر يربط دفعة أصلاً. الدفاتر دخل أفكار — المدرّبة بتحوّل، بس
    * ما بتمسّ مورنينج. بيتقرّر بالمسار من `income.view`، مش من الطلب.
    */
@@ -44,7 +53,15 @@ export type ConvertInput = {
 };
 
 export type ConvertResult =
-  | { ok: true; member: Member; labels: string[]; linkedPayment: boolean; cleanPath: string | null }
+  | {
+      ok: true;
+      member: Member;
+      labels: string[];
+      linkedPayment: boolean;
+      cleanPath: string | null;
+      /** أعمدة تقرير الاستمارات اللي انعلّمت «نعم» لحالها. */
+      marked: string[];
+    }
   | { ok: false; error: string };
 
 export function convertToMember(input: ConvertInput, byUserId: number): ConvertResult {
@@ -120,9 +137,26 @@ export function convertToMember(input: ConvertInput, byUserId: number): ConvertR
   // الربط برّا الترانزكشن: فشله ما بيستاهل يلغي التحويل كله — الدفعة
   // بتنربط بعدين، والمنتسب صار منتسب.
   void byUserId;
+
+  /*
+   * تعليم أعمدة تقرير الاستمارات — **برّا الترانزكشن بالمقصود.**
+   * المنتسبة صارت منتسبة وملصقاتها انحطّت؛ لو ما لقينا استمارتها أو
+   * فشل التعليم، هاد نقص بالتقرير بينتعبّى بالإيد، مش سبب يرجّع
+   * التحويل كله لورا.
+   */
+  const marks = new Set<NoteKey>();
+  for (const key of products) {
+    for (const mark of PRODUCTS.find((product) => product.key === key)?.marks ?? []) {
+      marks.add(mark);
+    }
+  }
+  const marked = marks.size
+    ? markNotesForMember(input.memberId, [...marks], input.formGroupId ?? input.cleanGroupId ?? null)
+    : [];
+
   const cleanPath = input.cleanGroupId
     ? ((db.prepare("SELECT name FROM groups WHERE id = ?").get(input.cleanGroupId) as { name: string } | undefined)
         ?.name ?? null)
     : null;
-  return { ok: true, member: getMember(input.memberId)!, labels: products, linkedPayment, cleanPath };
+  return { ok: true, member: getMember(input.memberId)!, labels: products, linkedPayment, cleanPath, marked };
 }

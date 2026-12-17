@@ -431,8 +431,22 @@ export function listPeople(
       JOIN groups ON groups.id = member_groups.group_id
      WHERE member_groups.member_id = ? ORDER BY groups.kind, groups.name`
   );
+  /*
+   * 🔴 **الصف اللي بيرجع من `node:sqlite` بروتوتايبه `null`** — فريأكت
+   * بترفضه لما ينبعت لكومبوننت عميل: «Only plain objects… can be
+   * passed to Client Components». الصفحة كانت تطلع بيضا بالكامل أول ما
+   * صارت اللائحة كومبوننت عميل.
+   *
+   * فبنبنيه من جديد ككائن عادي. الأعمدة الباقية بهالدالة مارقة على
+   * `String()`/`Number()` فهي سليمة أصلاً — الملصقات لحالها كانت
+   * بتنبعت زي ما إجت.
+   */
   const labelsOf = (memberId: number) =>
-    labelCache.all(memberId) as Array<{ id: number; name: string; kind: string }>;
+    (labelCache.all(memberId) as Array<{ id: number; name: string; kind: string }>).map((label) => ({
+      id: Number(label.id),
+      name: String(label.name),
+      kind: String(label.kind)
+    }));
 
   const people: PersonSummary[] = rows.map((row) => ({
     id: Number(row.id),

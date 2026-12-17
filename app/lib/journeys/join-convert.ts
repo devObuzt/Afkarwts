@@ -2,7 +2,7 @@ import { findMemberByPhone, normalizeImportPhone, type Member } from "../db";
 import { hebrewNameFor } from "../forms/hebrew-name";
 import { convertToMember, type ConvertResult } from "../members/convert";
 import { paymentCandidates, type PaymentCandidate } from "../members/payment-match";
-import { PRODUCTS, type Product } from "../members/products";
+import { productsForClient, type Product } from "../members/products";
 
 /**
  * الضمّ لمسار **والتحويل لمنتسب** بطلب واحد.
@@ -20,7 +20,7 @@ export type SingleContext = {
   /** موجود عنا خلص؟ معرّفه. جديد = `null`. */
   memberId: number | null;
   hebrewName: string;
-  products: Product[];
+  products: Array<Omit<Product, "marks"> & { marks: string[] }>;
   maySeeIncome: boolean;
   payments: PaymentCandidate[];
 };
@@ -42,7 +42,7 @@ export function singleContext(row: { name: string; phone: string }, maySeeIncome
     memberId: existing?.id ?? null,
     // المحفوظ بيغلب الاقتراح — الأدمن صحّحه مرة، ما منرجع نخمّن فوقه.
     hebrewName: existing?.hebrewName || hebrewNameFor(row.name || existing?.name || ""),
-    products: PRODUCTS,
+    products: productsForClient(),
     maySeeIncome,
     // 🔒 الدفعات دخل أفكار — نفس قاعدة `/api/members/convert`.
     payments: maySeeIncome ? paymentCandidates(member) : []
@@ -64,7 +64,13 @@ export type JoinConvert = {
  * المسار السريع «ضمّه وبس» يضل يشتغل زي ما كان.
  */
 export function convertJoined(
-  input: { phone: string; convert: JoinConvert | undefined; mayLinkPayment: boolean },
+  input: {
+    phone: string;
+    convert: JoinConvert | undefined;
+    mayLinkPayment: boolean;
+    /** مجموعة المسار — استمارتها هي اللي بتتعلّم أعمدة المنتَج. */
+    groupId: number;
+  },
   byUserId: number
 ): ConvertResult | null {
   if (!input.convert?.products?.length) {
@@ -93,6 +99,8 @@ export function convertJoined(
       products: input.convert.products,
       // الدفعة هي هالمسار نفسه — المنتسب انضمّ لمجموعته بالضمّ.
       cleanGroupId: null,
+      // ...فاستمارة هالمجموعة هي اللي بتتعلّم، بلا ضمّ تاني.
+      formGroupId: input.groupId,
       mayLinkPayment: input.mayLinkPayment
     },
     byUserId

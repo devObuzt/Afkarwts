@@ -9,7 +9,18 @@ type Product = {
   detail: string;
   kind: "path" | "addon";
   includesClean?: boolean;
+  /** أعمدة تقرير الاستمارات اللي بتتعلّم «نعم» لحالها لما ينتختار. */
+  marks?: string[];
 };
+
+/**
+ * 🔑 **العمود بينقال قبل الكبسة مش بعدها.** التعليم بيصير على تقرير
+ * الاستمارات — شاشة تانية — فلو ما انكتب هون، المستخدم بيكبس وما
+ * بيعرف إنّ إشي انكتب بمطرح تاني. الأسماء جايّة من الخادم.
+ */
+function marksHint(product: Product) {
+  return product.marks?.length ? `بيعلّم ${product.marks.join(" و")} بتقرير الاستمارات` : "";
+}
 
 type CleanPath = {
   journeyId: number;
@@ -342,7 +353,15 @@ export function ConvertToMember({
                         >
                           <span className="cnvProductName">{product.label}</span>
                           <span className="cnvProductKind">{product.kind === "path" ? "مسار" : "إضافة"}</span>
-                          <span className="cnvProductDetail">{product.detail}</span>
+                          <span className="cnvProductDetail">
+                            {product.detail}
+                            {marksHint(product) ? (
+                              <>
+                                <br />
+                                <strong>{marksHint(product)}</strong>
+                              </>
+                            ) : null}
+                          </span>
                         </button>
                       );
                     })}

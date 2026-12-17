@@ -31,7 +31,12 @@ type PathAction = { key: string; kind: "step" | "form"; stepId: number | null; l
 
 type GroupOption = { id: number; name: string; count: number };
 
-type Product = { key: string; label: string; detail: string; kind: "path" | "addon" };
+type Product = { key: string; label: string; detail: string; kind: "path" | "addon"; marks?: string[] };
+
+/** نفس تلميح شاشة التحويل: العمود اللي رح ينتعلّم بينقال قبل الكبسة. */
+function marksHint(product: Product) {
+  return product.marks?.length ? `بيعلّم ${product.marks.join(" و")} بتقرير الاستمارات` : "";
+}
 
 type PaymentCandidate = {
   id: number;
@@ -73,7 +78,7 @@ type Outcome = {
   queued: number;
   problems: Array<{ name: string; phone: string; error: string }>;
   /** التحويل لمنتسب، لما ينطلب مع الضمّ. */
-  converted?: { labels: string[]; linkedPayment: boolean } | null;
+  converted?: { labels: string[]; linkedPayment: boolean; marked: string[] } | null;
   /** الضمّ نجح والتحويل لأ — بينعرض بدل ما ينبلع. */
   convertError?: string | null;
 };
@@ -643,7 +648,15 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                           >
                             <span className="cnvProductName">{product.label}</span>
                             <span className="cnvProductKind">{product.kind === "path" ? "مسار" : "إضافة"}</span>
-                            <span className="cnvProductDetail">{product.detail}</span>
+                            <span className="cnvProductDetail">
+                              {product.detail}
+                              {marksHint(product) ? (
+                                <>
+                                  <br />
+                                  <strong>{marksHint(product)}</strong>
+                                </>
+                              ) : null}
+                            </span>
                           </button>
                         );
                       })}
@@ -679,6 +692,10 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                           {outcome.converted.linkedPayment ? " · وانربطت دفعة من مورنينج" : ""}
                         </li>
                       )}
+                      {/* بينقال لأنّ التعليم بيصير بشاشة تانية — بلاه ما حدا بيعرف إنّه صار. */}
+                      {outcome.converted?.marked.length ? (
+                        <li>انعلّم «نعم» بتقرير الاستمارات · {outcome.converted.marked.join(" + ")}</li>
+                      ) : null}
                       {outcome.convertError && <li>⚠️ انضمّ بس ما انحوّل لمنتسب: {outcome.convertError}</li>}
                       {outcome.problems.map((problem, index) => (
                         <li key={index}>

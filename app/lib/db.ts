@@ -707,6 +707,26 @@ export function normalizePhone(phone: string) {
   return `+${digits}`;
 }
 
+/**
+ * هل الرقم اللي انكتب بخانة التأكيد هو رقم هالصفّ؟
+ *
+ * 🔴 **انكشف 17.12 بالفحص:** تأكيد الحذف كان بيمرق على `normalizePhone`
+ * وهي **بترمي** على `0521234567`. فاللي بيكتب الرقم زي ما الناس
+ * بتكتبه كان بياخد **500 بجسم فاضي** والشاشة بتقول «ما زبط الحذف» —
+ * بينما الرقم صح. يعني الحذف كان شغّال بصيغة `+972…` وبس، وما في ولا
+ * رسالة بتقول ليش.
+ *
+ * هون المقارنة ما بترمي أبداً: رقم مش مقروء = ما بيطابق، والجواب
+ * بيضل «الرقم ما بيطابق» مش انهيار بالخادم.
+ */
+export function phoneMatches(typed: string, stored: string) {
+  try {
+    return normalizeImportPhone(typed) === stored;
+  } catch {
+    return false;
+  }
+}
+
 export function phoneForWhatsApp(phone: string) {
   return phone.replace(/[^\d]/g, "");
 }
@@ -1808,9 +1828,8 @@ export function deleteMember(memberId: number, confirmPhone: string) {
     return { ok: false as const, error: "Member not found." };
   }
 
-  const expected = normalizePhone(confirmPhone);
-  if (!expected || expected !== member.phone) {
-    return { ok: false as const, error: "The phone number does not match this contact." };
+  if (!phoneMatches(confirmPhone, member.phone)) {
+    return { ok: false as const, error: "الرقم ما بيطابق رقم هذا المنتسب." };
   }
 
   const messages = (

@@ -12,6 +12,7 @@ import { listUsers } from "@/app/lib/users/store";
 import { PersonFiles } from "./PersonFiles";
 import { alternateCountryCode } from "@/app/lib/whatsapp-errors";
 import { PersonIdentity } from "./PersonIdentity";
+import { PersonErase } from "./PersonErase";
 import { PersonLabels } from "./PersonLabels";
 import { PersonNotes } from "./PersonNotes";
 import { PersonReply } from "./PersonReply";
@@ -259,6 +260,17 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <dt>انضمّت</dt>
             <dd>{member.createdAt.slice(0, 10)}</dd>
           </dl>
+
+          {can(user, "people.delete") && (
+            <PersonErase
+              files={record.files.length}
+              memberId={member.id}
+              messages={record.messages.length}
+              name={member.name}
+              phone={member.phone}
+              submissions={record.submissions.length}
+            />
+          )}
         </div>
       </div>
     </div>

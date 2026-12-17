@@ -1,30 +1,7 @@
 import { getDb } from "../db";
+import { isNoteKey, NOTE_COLUMNS, type NoteKey } from "./note-columns";
 
-/**
- * The columns Afkar fill in themselves, in the order they appear after the
- * phone. They are not answers: nobody who registered wrote them, so they
- * live in their own table and never travel with her answers.
- *
- * Deliberately dumb for now — five free-text columns, by Wisam's own
- * instruction: «مش بدي تفهمهن، رح نفهمهن لقدام». Giving one of them a
- * meaning later is a change here and nowhere else.
- */
-export const NOTE_COLUMNS = [
-  { key: "medical", label: "ملاحظات طبية" },
-  { key: "ocean", label: "OCEAN" },
-  { key: "sending", label: "ملاحظات للإرسال" },
-  // المفتاح «mashbaha» بيضل زي ما هو: القيم المكتوبة محفوظة عليه،
-  // وتغييره بيتّم القيم اللي جوّا. العنوان بس هو اللي انعدّل — كان
-  // نقحرة لـ«משפחה» وما بتعني إشي بالعربي.
-  { key: "mashbaha", label: "العائلة" },
-  { key: "shaper", label: "SHAPER" }
-] as const;
-
-export type NoteKey = (typeof NOTE_COLUMNS)[number]["key"];
-
-export function isNoteKey(value: string): value is NoteKey {
-  return NOTE_COLUMNS.some((column) => column.key === value);
-}
+export { isNoteKey, NOTE_COLUMNS, type NoteKey };
 
 /** Every note on a form's registrations, as {submissionId: {key: value}}. */
 export function notesForForm(formId: number) {
@@ -75,4 +52,76 @@ export function setNote(submissionId: number, key: string, value: string) {
        DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
   ).run(submissionId, key, text);
   return { ok: true as const, value: text };
+}
+
+/**
+ * بتعلّم أعمدة تقرير الاستمارات لحالها ساعة ما ينختار المنتَج
+ * (طلب وسام 17.12: «باللحظة اللي بنضيف منتسب ونعلم شيبر أو أوشن،
+ * تحت شيبر يكون نعم وتحت أوشن يكون نعم»).
+ *
+ * 🔑 **على استمارة وحدة، مش على كل استمارات المنتسبة.** وحدة بتسجّل
+ * بدفعة بعد دفعة، وتعليم كل صفوفها بيكتب «نعم» بتقارير دفعات انتهت
+ * من زمان — وهاد تزوير بأثر رجعي مش تعبئة. الترتيب:
+ *   ١. استمارة **دفعتها** إذا بنعرف المجموعة (`forms.group_id`)،
+ *   ٢. وإلا آخر استمارة غير مرفوضة.
+ *
+ * 🔒 **وما بتدعس على خط إيد.** الخانة اللي فيها إشي مكتوب بتضل زي ما
+ * هي: ممكن تكون أفكار كتبت «لأ — ما بدها» بوعي، والتحويل ما بيعرف
+ * هالقرار. التعبئة الآلية بتعبّي الفاضي وبس، وبترجّع شو عبّت فعلاً
+ * عشان الشاشة تقدر تقول للمستخدم.
+ */
+export function markNotesForMember(
+  memberId: number,
+  keys: readonly NoteKey[],
+  groupId?: number | null
+): string[] {
+  if (!keys.length) {
+    return [];
+  }
+
+  const db = getDb();
+  const submission = (groupId
+    ? db
+        .prepare(
+          `SELECT s.id
+             FROM form_submissions s
+             JOIN forms f ON f.id = s.form_id
+            WHERE s.member_id = ? AND s.state <> 'rejected' AND f.group_id = ?
+            ORDER BY s.submitted_at DESC, s.id DESC
+            LIMIT 1`
+        )
+        .get(memberId, groupId)
+    : undefined) as { id: number } | undefined;
+
+  const target =
+    submission ??
+    ((db
+      .prepare(
+        `SELECT id FROM form_submissions
+          WHERE member_id = ? AND state <> 'rejected'
+          ORDER BY submitted_at DESC, id DESC
+          LIMIT 1`
+      )
+      .get(memberId) as { id: number } | undefined) ?? null);
+
+  // ما سجّلت باستمارة أصلاً — منتسبة انضافت بالإيد. ولا إشي ينتعلّم،
+  // وهاد مش فشل بيلغي التحويل.
+  if (!target) {
+    return [];
+  }
+
+  const marked: string[] = [];
+  for (const key of keys) {
+    const held = db
+      .prepare("SELECT value FROM submission_notes WHERE submission_id = ? AND key = ?")
+      .get(target.id, key) as { value: string } | undefined;
+    if (held && held.value.trim()) {
+      continue;
+    }
+    const done = setNote(target.id, key, "نعم");
+    if (done.ok) {
+      marked.push(NOTE_COLUMNS.find((column) => column.key === key)?.label ?? key);
+    }
+  }
+  return marked;
 }

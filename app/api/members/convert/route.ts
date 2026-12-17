@@ -6,7 +6,7 @@ import { getMember } from "@/app/lib/db";
 import { hebrewNameFor } from "@/app/lib/forms/hebrew-name";
 import { paymentCandidates } from "@/app/lib/members/payment-match";
 import { convertToMember } from "@/app/lib/members/convert";
-import { PRODUCTS } from "@/app/lib/members/products";
+import { productsForClient } from "@/app/lib/members/products";
 import { listOpenCleanPaths } from "@/app/lib/journeys/clean-path";
 
 export const runtime = "nodejs";
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
       hebrewName: member.hebrewName || hebrewNameFor(member.name)
     },
     payments: maySeeIncome ? paymentCandidates(member) : [],
-    products: PRODUCTS,
+    products: productsForClient(),
     // دفعات كلين المفتوحة — البوب-أب بيعرضهن لما تنختار خدمة فيها
     // أسبوع كلين، فما بدّه طلب تاني بنص المسار.
     cleanPaths: listOpenCleanPaths()
@@ -106,7 +106,8 @@ export async function POST(request: Request) {
       result.labels.join(" + "),
       body.paid ? "دافع" : "غير دافع",
       result.linkedPayment ? "وانربطت دفعة من مورنينج" : "",
-      result.cleanPath ? `دفعة ${result.cleanPath}` : ""
+      result.cleanPath ? `دفعة ${result.cleanPath}` : "",
+      result.marked.length ? `وانعلّم بالتقرير: ${result.marked.join(" + ")}` : ""
     ]
       .filter(Boolean)
       .join(" · ")
