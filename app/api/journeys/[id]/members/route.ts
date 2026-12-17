@@ -202,7 +202,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ...result,
       // الضمّ نجح حتى لو التحويل فشل — والشاشة بتقول الاتنين بدل ما
       // تعلن نجاح ناقص.
-      converted: converted.ok ? { labels: converted.labels, linkedPayment: converted.linkedPayment } : null,
+      converted: converted.ok
+        ? {
+            labels: converted.labels,
+            linkedPayment: converted.linkedPayment,
+            // 🔴 كانت ناقصة: الشاشة بتقرا `.marked.length` فبتنهار شاشة
+            // «خلصنا» على `undefined`. انكشفت بالفحص المحلي — النافذة
+            // كانت تختفي بعد التطبيق وأنا حاسبها انسكّرت لحالها.
+            marked: converted.marked
+          }
+        : null,
       convertError: converted.ok ? null : converted.error
     });
   }

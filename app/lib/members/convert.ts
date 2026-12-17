@@ -1,6 +1,7 @@
 import { getDb, getMember, type Member } from "../db";
 import { hebrewNameFor } from "../forms/hebrew-name";
 import { ensureManagedLabel, addLabel } from "../labels/store";
+import { ensureSubmissionForMember } from "../forms/enroll-row";
 import { markNotesForMember, type NoteKey } from "../forms/notes";
 import { isCandidateFor, linkPayment } from "./payment-match";
 import { PRODUCTS } from "./products";
@@ -144,6 +145,24 @@ export function convertToMember(input: ConvertInput, byUserId: number): ConvertR
    * فشل التعليم، هاد نقص بالتقرير بينتعبّى بالإيد، مش سبب يرجّع
    * التحويل كله لورا.
    */
+  /*
+   * 🔑 **والصف بينفتح قبل التعليم.** التحويل من المحادثة بيضمّ المنتسبة
+   * لدفعة كلين — وإذا ما سجّلت بالاستمارة ما كان إلها صف بالتقرير، يعني
+   * «نعم» ما لاقت وين تنكتب والتعليم بيروح بالهوا. الضمّ من صفحة المسار
+   * بيفتح صفّه بـ`joinMembers`؛ هاد هو نفس الشي للمسار التاني.
+   */
+  const reportGroup = input.formGroupId ?? input.cleanGroupId ?? null;
+  const person = getMember(input.memberId);
+  if (reportGroup && person) {
+    ensureSubmissionForMember({
+      memberId: person.id,
+      groupId: reportGroup,
+      name: person.name,
+      phone: person.phone,
+      city: person.city
+    });
+  }
+
   const marks = new Set<NoteKey>();
   for (const key of products) {
     for (const mark of PRODUCTS.find((product) => product.key === key)?.marks ?? []) {
@@ -151,7 +170,7 @@ export function convertToMember(input: ConvertInput, byUserId: number): ConvertR
     }
   }
   const marked = marks.size
-    ? markNotesForMember(input.memberId, [...marks], input.formGroupId ?? input.cleanGroupId ?? null)
+    ? markNotesForMember(input.memberId, [...marks], reportGroup)
     : [];
 
   const cleanPath = input.cleanGroupId

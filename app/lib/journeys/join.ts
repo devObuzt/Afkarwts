@@ -7,6 +7,7 @@ import {
   normalizeImportPhone,
   updateMemberProfile
 } from "../db";
+import { ensureSubmissionForMember } from "../forms/enroll-row";
 import { SEND_WINDOW_MS } from "./engine";
 import { recordCatchUp } from "./catch-up";
 import { stepDueAt } from "./schedule";
@@ -193,6 +194,13 @@ export type JoinResult = {
   problems: Array<{ name: string; phone: string; error: string }>;
   /** كم رسالة تعويض انحجزت، وبأي ترتيب بتنفكّ. */
   queued: number;
+  /**
+   * كم صفّ جديد انفتح بتقرير الاستمارات.
+   *
+   * 🔑 الضمّ على المسار بيفتح الصف لحاله (قرار وسام 17.12) — واللي
+   * سجّل بالاستمارة من قبل ما بينعدّ هون لأن صفّه موجود.
+   */
+  registered: number;
 };
 
 function noteBoth(memberId: number, name: string) {
@@ -217,7 +225,7 @@ function noteBoth(memberId: number, name: string) {
  */
 export function joinMembers(journeyId: number, request: JoinRequest, now = new Date()): JoinResult {
   const journey = getJourney(journeyId);
-  const result: JoinResult = { added: 0, updated: 0, skipped: 0, problems: [], queued: 0 };
+  const result: JoinResult = { added: 0, updated: 0, skipped: 0, problems: [], queued: 0, registered: 0 };
   if (!journey) {
     result.problems.push({ name: "", phone: "", error: "المسار مش موجود." });
     return result;
@@ -294,6 +302,31 @@ export function joinMembers(journeyId: number, request: JoinRequest, now = new D
       addMembersToGroup(journey.groupId, toAdd);
     }
     syncEnrollments(journeyId, now);
+
+    /*
+     * 🔑 **الضمّ على المسار = صفّ بتقرير الاستمارات** (وسام 17.12).
+     * التقرير صار أساس المعلومات لكل مين على المسار مش «مين سجّل»،
+     * واللي بينضاف بالإيد كان بيوجد بالمسار ومفقود عن الورقة.
+     *
+     * هون مش بالراوت: الضمّ بالجملة وضمّ مجموعة بيمرقوا من نفس الدالة،
+     * ولو كتبناها بالراوت كان بس ضمّ الواحد بياخد صف.
+     */
+    for (const memberId of wanted) {
+      const member = getMember(memberId);
+      if (!member) {
+        continue;
+      }
+      const row = ensureSubmissionForMember({
+        memberId,
+        groupId: journey.groupId,
+        name: member.name,
+        phone: member.phone,
+        city: member.city
+      });
+      if (row?.created) {
+        result.registered += 1;
+      }
+    }
   }
 
   const fresh = (

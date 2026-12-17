@@ -84,6 +84,10 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
                 SELECT 1 FROM form_submissions fs
                  WHERE fs.form_id = j.form_id
                    AND fs.state <> 'rejected'
+                   -- 🔴 **اللي انفتحلها صفّ بالضمّ لسّه ما عبّت.** الصفّ
+                   -- بينفتح لكل منضمّ (وسام 17.12)، فلو حسبناه تعبئة
+                   -- كان ولا وحدة بتاخد رابط الاستمارة من هون ورايح.
+                   AND fs.source = 'form'
                    AND (
                          fs.member_id = e.member_id
                          OR (fs.state = 'added' AND fs.phone <> '' AND fs.phone = m.phone)

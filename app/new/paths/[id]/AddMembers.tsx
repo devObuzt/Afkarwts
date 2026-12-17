@@ -76,9 +76,11 @@ type Outcome = {
   updated: number;
   skipped: number;
   queued: number;
+  /** صفوف جديدة انفتحت بتقرير الاستمارات. */
+  registered?: number;
   problems: Array<{ name: string; phone: string; error: string }>;
   /** التحويل لمنتسب، لما ينطلب مع الضمّ. */
-  converted?: { labels: string[]; linkedPayment: boolean; marked: string[] } | null;
+  converted?: { labels: string[]; linkedPayment: boolean; marked?: string[] } | null;
   /** الضمّ نجح والتحويل لأ — بينعرض بدل ما ينبلع. */
   convertError?: string | null;
 };
@@ -683,6 +685,13 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                       {outcome.updated > 0 && <li>{outcome.updated} انتحدّثت بياناتهم</li>}
                       {outcome.skipped > 0 && <li>{outcome.skipped} انتجاهلوا</li>}
                       {outcome.queued > 0 && <li>{outcome.queued} رسالة تعويض بالطابور</li>}
+                      {/* الصف بينفتح فاضي: اللي بنعرفه بينكتب والباقي بيستنى. */}
+                      {outcome.registered ? (
+                        <li>
+                          {outcome.registered} انفتحلهم صفّ بتقرير الاستمارات — بالاسم والتلفون والبلد،
+                          والباقي فاضي لحد ما ينعرف
+                        </li>
+                      ) : null}
                       {outcome.converted && (
                         <li>
                           صار منتسب ·{" "}
@@ -693,7 +702,7 @@ export function AddMembers({ journeyId }: { journeyId: number }) {
                         </li>
                       )}
                       {/* بينقال لأنّ التعليم بيصير بشاشة تانية — بلاه ما حدا بيعرف إنّه صار. */}
-                      {outcome.converted?.marked.length ? (
+                      {outcome.converted?.marked?.length ? (
                         <li>انعلّم «نعم» بتقرير الاستمارات · {outcome.converted.marked.join(" + ")}</li>
                       ) : null}
                       {outcome.convertError && <li>⚠️ انضمّ بس ما انحوّل لمنتسب: {outcome.convertError}</li>}

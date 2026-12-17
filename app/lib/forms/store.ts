@@ -384,11 +384,50 @@ export function recordSubmission(formId: number, answers: Array<{ fieldId: numbe
     }
   }
 
-  const result = getDb()
-    .prepare("INSERT INTO form_submissions (form_id, name, phone, city) VALUES (?, ?, ?, ?)")
-    .run(formId, name, phone, city);
+  /*
+   * 🔑 **الصفّ الواحد للإنسان الواحد بالدفعة.** من 17.12 كل مين بينضمّ
+   * للمسار بينفتحله صفّ بالتقرير (`ensureSubmissionForMember`) — فلو
+   * عبّت الاستمارة بعدها وفتحنا صفّ جديد، كان بيصير صفّين بنفس الرقم:
+   * التقرير بيعلّمهن «مكرّر»، وأفكار بتشطب وحدة — وبتشطب معها الأعمدة
+   * اللي انكتبت على الأولى (أوشن · شيبر · شركة التوصيل).
+   *
+   * فإجاباتها بتعبّي صفّها الموجود: الصفّ هو الإنسان، والاستمارة
+   * **مصدر بيعبّيه** مش الصفّ نفسه.
+   */
+  const held = phone
+    ? (getDb()
+        .prepare(
+          `SELECT id FROM form_submissions
+            WHERE form_id = ? AND source = 'manual' AND state <> 'rejected' AND phone = ?
+            ORDER BY id
+            LIMIT 1`
+        )
+        .get(formId, phone) as { id: number } | undefined)
+    : undefined;
 
-  const submissionId = Number(result.lastInsertRowid);
+  let submissionId: number;
+  if (held) {
+    submissionId = held.id;
+    getDb()
+      .prepare(
+        `UPDATE form_submissions
+            SET source = 'form', name = ?, phone = ?, city = ?, submitted_at = CURRENT_TIMESTAMP
+          WHERE id = ?`
+      )
+      .run(name, phone, city, submissionId);
+    /*
+     * وإجابات الصفّ المفتوح بالإيد بتنشال قبل ما تنكتب إجاباتها:
+     * الجدول بياخد **أول** إجابة لكل سؤال، فلو خلّيناها كان الاسم
+     * اللي كتبناه إحنا بيغلب الاسم اللي كتبته هي.
+     */
+    getDb().prepare("DELETE FROM form_answers WHERE submission_id = ?").run(submissionId);
+  } else {
+    const result = getDb()
+      .prepare("INSERT INTO form_submissions (form_id, name, phone, city) VALUES (?, ?, ?, ?)")
+      .run(formId, name, phone, city);
+    submissionId = Number(result.lastInsertRowid);
+  }
+
   const insert = getDb().prepare(
     "INSERT INTO form_answers (submission_id, field_id, label, value) VALUES (?, ?, ?, ?)"
   );
