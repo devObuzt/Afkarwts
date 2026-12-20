@@ -3,7 +3,7 @@ import type { Parcel } from "./parcels";
 /**
  * شدوان — Store API.
  *
- * دليلهم: https://shad1delivery-test.web.app/developers/
+ * دليلهم: https://shad1.co.il/developers/store-api/
  *
  * 🔑 **الـAPI بيتعرّف على التكرار لحاله.** نفس `order_id` بترجّع نفس
  * الطلبية بـ200 و`duplicate: true` بدل ما تعمل شحنة تانية — انفحص
@@ -16,12 +16,34 @@ import type { Parcel } from "./parcels";
  * بإعداد منفصل حدا بينسى يغيّره.
  */
 
-const DEFAULT_BASE = "https://us-central1-shad1delivery-test.cloudfunctions.net/api/v1";
+const TEST_BASE = "https://us-central1-shad1delivery-test.cloudfunctions.net/api/v1";
+const LIVE_BASE = "https://us-central1-shad1-prod.cloudfunctions.net/api/v1";
+
+/**
+ * 🔴 **البيئة بتتبع المفتاح، مش إعداد تاني.**
+ *
+ * شدوان بيئتين بعنوانين مختلفين، وكل مفتاح بيشتغل على بيئته وبس:
+ * مفتاح حقيقي على عنوان التجربة بيرجّع **401 `unauthorized`** (انقاس
+ * فعلياً 20.12.2026). يعني لو العنوان انحفظ بمتغيّر لحاله، كان كل
+ * نسيان بتبديله بيوقّف **كل** شحنات شدوان برسالة بتقرا «المفتاح
+ * غلط» — والمفتاح سليم والعنوان هو الغلط.
+ *
+ * فالعنوان بينشتقّ من بادئة المفتاح. `SHAD1_BASE_URL` ضلّت تجاوزاً
+ * صريحاً لو احتاجوا عنوان تالت، بس ما بقي إشي يلزم ضبطه بالعادة.
+ */
+function baseFor(key: string) {
+  return key.startsWith("shad1_live_") ? LIVE_BASE : TEST_BASE;
+}
 
 function config() {
   const key = process.env.SHAD1_API_KEY ?? "";
-  const base = (process.env.SHAD1_BASE_URL ?? DEFAULT_BASE).replace(/\/+$/, "");
+  const base = (process.env.SHAD1_BASE_URL || baseFor(key)).replace(/\/+$/, "");
   return { key, base };
+}
+
+/** العنوان اللي رح ينضرب فعلياً — للفحص وللشاشة، بلا ما ينكشف المفتاح. */
+export function shad1Base() {
+  return config().base;
 }
 
 export function shad1Configured() {
