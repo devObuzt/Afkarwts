@@ -7,7 +7,7 @@ import { journeyFunnel, journeyLabel, stepBreakdown } from "@/app/lib/journeys/r
 import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
 import { cleanPathForm } from "@/app/lib/journeys/clean-path";
-import { formLinkState, owedFormLinks } from "@/app/lib/journeys/form-link";
+import { formLinkByEnrollment, formLinkState, owedFormLinks } from "@/app/lib/journeys/form-link";
 import { count, day, members as memberCount } from "../../format";
 import { AddMembers } from "./AddMembers";
 import { Members, type MemberRow } from "./Members";
@@ -50,6 +50,12 @@ export default async function CohortPage({
    * «انبعتت» بالشاشة وما حدا بيعرف إنها بلا استمارة.
    */
   const links = form ? formLinkState(journeyId) : { reached: 0, failed: [] };
+  /**
+   * 🔑 **الجواب لازم يكون جنب الاسم، مش بعدّاد.** «مين وصلته الاستمارة
+   * ومين لأ» كان بدّه فتح واتساب أو قراءة القاعدة — صار سطر تحت كل
+   * منتسبة، وفلتر بيعزل اللي محتاجين تدخّل.
+   */
+  const linkByEnrollment = formLinkByEnrollment(journeyId);
   const steps = stepBreakdown(journeyId);
 
   const members = getDb()
@@ -138,6 +144,23 @@ export default async function CohortPage({
               القوائم بتنبنى من التسجيلات المقبولة، وبترتيب مسار التوصيل.
             </p>
           </div>
+          {linkByEnrollment.size > 0 && (
+            <p className="crmNote" style={{ flex: "1 1 100%", margin: 0 }}>
+              رابط الاستمارة:{" "}
+              {[
+                ["عبّوا", [...linkByEnrollment.values()].filter((state) => state === "filled").length],
+                ["وصلهن", [...linkByEnrollment.values()].filter((state) => state === "read" || state === "delivered").length],
+                ["طالع", [...linkByEnrollment.values()].filter((state) => state === "sent").length],
+                ["ما وصل", [...linkByEnrollment.values()].filter((state) => state === "failed").length],
+                ["لسّه ما انبعت", [...linkByEnrollment.values()].filter((state) => state === "waiting").length]
+              ]
+                .filter(([, value]) => Number(value) > 0)
+                .map(([label, value]) => `${value} ${label}`)
+                .join(" · ")}
+              {" — "}التفصيل جنب كل اسم بلستة المنتسبين.
+            </p>
+          )}
+
           {links.failed.length > 0 && (
             <div className="crmError" role="alert" style={{ flex: "1 1 100%" }}>
               <strong>رابط الاستمارة ما وصل لـ{links.failed.length} من المنتسبات</strong> — ميتا رمت الرسالة، وغالباً الرقم ناقص أو غلط:{" "}
@@ -184,7 +207,9 @@ export default async function CohortPage({
 
       <div className="crmSplit">
         <div className="main">
-          <Members rows={members} />
+          <Members
+            rows={members.map((row) => ({ ...row, formLink: linkByEnrollment.get(row.enrollment_id) ?? null }))}
+          />
         </div>
 
         <div className="side">

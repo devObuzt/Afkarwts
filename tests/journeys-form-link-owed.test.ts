@@ -173,6 +173,10 @@ test("الرابط اللي ماتت رسالته بينعدّ «ما وصل»،
   ).run(enrollment.id, cohort.formId, message.id);
   updateMessageStatus(message.id, { status: "failed", error: "Something went wrong" });
 
+  // وجنب اسمها بالشاشة: «الرابط ما وصل».
+  const { formLinkByEnrollment } = await import("@/app/lib/journeys/form-link");
+  assert.equal(formLinkByEnrollment(cohort.journeyId).get(enrollment.id), "failed");
+
   // الشاشة لازم تقول «ما وصل» — مش «انبعت».
   const state = formLinkState(cohort.journeyId);
   assert.equal(state.reached, 0);
@@ -186,6 +190,16 @@ test("الرابط اللي ماتت رسالته بينعدّ «ما وصل»،
   updateMemberPhone(broken.id, "+972508482963");
   assert.equal(reopenFailedFormLinksOnNewNumbers().reopened, 1);
   assert.equal(owedFormLinks(cohort.journeyId).length, 1);
+
+  // ومنتسبة تانية لسّه ما انبعتلها: «waiting» مش «failed» — الفرق هو
+  // إذا لازم حدا يتدخّل ولا بتمشي لحالها.
+  const fresh = createMember({ name: "لسّه", phone: "+972500000777" })!;
+  db.prepare("INSERT INTO member_groups (member_id, group_id) VALUES (?, ?)").run(fresh.id, cohort.groupId);
+  syncEnrollments(cohort.journeyId, new Date());
+  const freshEnrollment = db
+    .prepare("SELECT id FROM journey_enrollments WHERE journey_id = ? AND member_id = ?")
+    .get(cohort.journeyId, fresh.id) as { id: number };
+  assert.equal(formLinkByEnrollment(cohort.journeyId).get(freshEnrollment.id), "waiting");
 });
 
 /** الرقم الناقص بينمسك بالباب، قبل ما يصير منتسبة برقم ميت. */

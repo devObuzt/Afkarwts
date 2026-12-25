@@ -31,6 +31,27 @@ export type MemberRow = {
   sent: number;
   read: number;
   replied: number;
+  /**
+   * حالة رابط الاستمارة عندها — `null` بالمسارات اللي بلا استمارة.
+   *
+   * 🔑 **هاد الجواب على «مين وصلته الاستمارة ومين لأ»** بلا ما تفتحي
+   * واتساب ولا التقرير: بيبيّن جنب الاسم، وفي فلتر بيعزل اللي
+   * محتاجين تدخّل.
+   */
+  formLink?: "filled" | "read" | "delivered" | "sent" | "failed" | "waiting" | null;
+};
+
+/**
+ * ⚠️ **«ما انبعتلها» مش «فشل»** — الأولى بتنبعت لحالها بالتيك الجاي
+ * (كل خمس دقايق)، والتانية وقفت وبدها تدخّل: الرقم غلط أو ناقص.
+ */
+const LINK: Record<string, { label: string; pill: string; needsYou: boolean }> = {
+  filled: { label: "عبّت الاستمارة", pill: "crmPill live", needsYou: false },
+  read: { label: "قرأت الرابط", pill: "crmPill", needsYou: false },
+  delivered: { label: "وصلها الرابط", pill: "crmPill", needsYou: false },
+  sent: { label: "الرابط طالع", pill: "crmPill", needsYou: false },
+  failed: { label: "الرابط ما وصل", pill: "crmPill alert", needsYou: true },
+  waiting: { label: "لسّه ما انبعتلها", pill: "crmPill tone", needsYou: true }
 };
 
 const STATE: Record<string, { label: string; pill: string }> = {
@@ -45,6 +66,7 @@ const PREVIEW = 5;
 export function Members({ rows }: { rows: MemberRow[] }) {
   const [open, setOpen] = useState(true);
   const [all, setAll] = useState(false);
+  const [onlyPending, setOnlyPending] = useState(false);
   const section = useRef<HTMLElement>(null);
 
   // بالفتح وبالطي — الاتنين بيرجّعوا العنوان لأعلى الشاشة، مش بس الفتح.
@@ -66,7 +88,8 @@ export function Members({ rows }: { rows: MemberRow[] }) {
   // الموقوفين فوق (هنّي اللي بدهن تدخّل)، فـ«آخر خمسة» لازم تتحسب من
   // رقم الانتساب لحاله — أخد أول خمسة من المعروض بيعطي «أول» مش «آخر».
   const latest = [...rows].sort((a, b) => b.enrollment_id - a.enrollment_id).slice(0, PREVIEW);
-  const shown = all ? rows : latest;
+  const pending = rows.filter((row) => row.formLink && LINK[row.formLink]?.needsYou);
+  const shown = onlyPending ? pending : all ? rows : latest;
   const more = rows.length - latest.length;
 
   return (
@@ -108,13 +131,29 @@ export function Members({ rows }: { rows: MemberRow[] }) {
                       {row.stop_reason ? ` · ${row.stop_reason}` : ""}
                     </span>
                   </span>
+                  {row.formLink && (
+                    <span className={LINK[row.formLink]?.pill ?? "crmPill"} title="رابط الاستمارة">
+                      {LINK[row.formLink]?.label ?? row.formLink}
+                    </span>
+                  )}
                   <span className={STATE[row.state]?.pill ?? "crmPill"}>
                     {STATE[row.state]?.label ?? row.state}
                   </span>
                 </Link>
               ))}
 
-              {more > 0 && (
+              {pending.length > 0 && (
+                <div className="crmPad" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <button className="crmBtn quiet" onClick={() => setOnlyPending((was) => !was)} type="button">
+                    {onlyPending ? "رجّع الكل" : `اللي لسّه بلا استمارة · ${pending.length}`}
+                  </button>
+                  <span className="crmNote">
+                    «ما انبعتلها» بتنبعت لحالها بالتيك الجاي · «ما وصل» بدها تصليح الرقم.
+                  </span>
+                </div>
+              )}
+
+              {more > 0 && !onlyPending && (
                 <div className="crmPad" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <button className="crmBtn quiet" onClick={() => setAll((was) => !was)} type="button">
                     {all ? `رجّع آخر ${PREVIEW}` : `شوف الكل · ${rows.length}`}

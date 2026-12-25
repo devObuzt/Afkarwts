@@ -122,6 +122,69 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
  * (`+9728482963` و`+9725344915` — سبع خانات بعد 972 بدل تسع)، وولا
  * إشي بالشاشة بيقول هيك.
  */
+/**
+ * حالة رابط الاستمارة **لكل منتسبة** — الجواب على «مين وصلته ومين لأ».
+ *
+ * 🔑 **«عبّت» بتسبق كل إشي.** اللي عبّت الاستمارة خلّصت، مهما كانت
+ * حالة الرسالة عندها (وبتقدر تكون عبّت من رابط حدا بعتهولها بالإيد).
+ * وبعدها بتنقرا الرسالة نفسها: قرأتها، وصلتها، لسّه طالعة، ولا ماتت.
+ *
+ * ⚠️ **«ما انبعت» مش نفس «فشل»:** الأولى مستحقة ورح تنبعت بالتيك
+ * الجاي، والتانية انتهت وبدها تدخّل بشري (الرقم).
+ */
+export type MemberLinkState = "filled" | "read" | "delivered" | "sent" | "failed" | "waiting";
+
+export function formLinkByEnrollment(journeyId: number): Map<number, MemberLinkState> {
+  const rows = getDb()
+    .prepare(
+      `SELECT e.id AS enrollmentId, s.state AS sendState, msg.status AS msgStatus,
+              EXISTS (
+                SELECT 1 FROM form_submissions fs
+                 WHERE fs.form_id = j.form_id
+                   AND fs.state <> 'rejected'
+                   AND fs.source = 'form'
+                   AND (
+                         fs.member_id = e.member_id
+                         OR (fs.state = 'added' AND fs.phone <> '' AND fs.phone = m.phone)
+                       )
+              ) AS filled
+         FROM journey_enrollments e
+         JOIN journeys j ON j.id = e.journey_id
+         JOIN members m ON m.id = e.member_id
+    LEFT JOIN journey_form_sends s ON s.enrollment_id = e.id
+    LEFT JOIN messages msg ON msg.id = s.message_id
+        WHERE e.journey_id = ?
+          AND j.kind = 'clean'`
+    )
+    .all(journeyId) as Array<{
+    enrollmentId: number;
+    sendState: string | null;
+    msgStatus: string | null;
+    filled: number;
+  }>;
+
+  const state = new Map<number, MemberLinkState>();
+  for (const row of rows) {
+    if (row.filled) {
+      state.set(row.enrollmentId, "filled");
+      continue;
+    }
+    if (row.sendState === null) {
+      state.set(row.enrollmentId, "waiting");
+      continue;
+    }
+    if (row.sendState === "failed" || row.msgStatus === "failed") {
+      state.set(row.enrollmentId, "failed");
+      continue;
+    }
+    state.set(
+      row.enrollmentId,
+      row.msgStatus === "read" ? "read" : row.msgStatus === "delivered" ? "delivered" : "sent"
+    );
+  }
+  return state;
+}
+
 export type FormLinkState = {
   reached: number;
   failed: Array<{ memberId: number; name: string; phone: string }>;
