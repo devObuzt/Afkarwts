@@ -141,7 +141,13 @@ export default async function CohortPage({
           {links.failed.length > 0 && (
             <div className="crmError" role="alert" style={{ flex: "1 1 100%" }}>
               <strong>رابط الاستمارة ما وصل لـ{links.failed.length} من المنتسبات</strong> — ميتا رمت الرسالة، وغالباً الرقم ناقص أو غلط:{" "}
-              {links.failed.map((row) => `${row.name || "بلا اسم"} (${row.phone})`).join(" · ")}. صلّحي الرقم من صفحة المنتسبة والرابط بينبعت لحاله بالتيك الجاي.
+              {/* 🔒 الاسم بيبيّن زي ما هو بلستة المنتسبات تحت، بس **الرقم
+                  للي إله صلاحية يشوف تفاصيل الناس** — هو اللي بيقدر
+                  يصلّحه أصلاً. */}
+              {links.failed
+                .map((row) => (can(user, "people.view") ? `${row.name || "بلا اسم"} (${row.phone})` : row.name || "بلا اسم"))
+                .join(" · ")}
+              . صلّحي الرقم من صفحة المنتسبة والرابط بينبعت لحاله بالتيك الجاي.
             </div>
           )}
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginInlineStart: "auto" }}>
