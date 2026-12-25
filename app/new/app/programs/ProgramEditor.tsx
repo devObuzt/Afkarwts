@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppProgram } from "@/app/lib/afkar-app/person";
-import { mealSharedBy, nutritionError, parseAmount, type AppFood, type AppProgramFull, type AppTemplate, type AppTemplateRow, type Goals, type ProgramForm, type SlotForm, type SlotType, type Values } from "@/app/lib/afkar-app/nutrition";
+import { foodPayload, mealSharedBy, nutritionError, parseAmount, type AppFood, type AppProgramFull, type AppTemplate, type AppTemplateRow, type FoodForm, type Goals, type ProgramForm, type SlotForm, type SlotType, type Values } from "@/app/lib/afkar-app/nutrition";
 import { mealTotals, rowValues, runningKcal, sumValues, weighInEvery } from "@/app/lib/afkar-app/meal-math";
 import { FoodPicker } from "../FoodPicker";
 import { MacroSummary } from "../MacroSummary";
@@ -47,6 +47,21 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
   /** للوجبة المشتركة: «نسخة لهاد التفريط» ولا «عدّليها لكل التفريطات». */
   const [shareChoice, setShareChoice] = useState<Map<string, "copy" | "all">>(new Map());
   const [adding, setAdding] = useState<string | null>(null);
+  /**
+   * تعديل **قيم الصنف نفسه** (لكل 100 غ) من جوّا التفريط.
+   *
+   * وسام: «يكون عندها حرية التصرف… تعمل إيديت للقيم الغذائية بقلب
+   * الوجبات أو الأطعمة». بس هاد مش متل تعديل كمية:
+   *
+   * 🔴 **الصنف مشترك بطبعه.** قيمه ما بتنتسخ لا بالوجبة ولا بخطة
+   * المنتسبة — خطة المنتسبة بتحفظ `food_id` و`qty` وبس، وأرقام يومها
+   * بتنحسب من الصنف وقت العرض. يعني تغيير «سعرات اللبنة» بيغيّر **كل
+   * وجبة وكل تفريط وكل منتسبة شغّالة** بنفس اللحظة. ولهيك بينسأل
+   * بخطوتين، وما في افتراضي بيعدّي بالكبسة الأولى.
+   */
+  const [foodEdit, setFoodEdit] = useState<
+    { mealId: string; food: AppFood; kcal: string; protein: string; carb: string; fat: string; step: "edit" | "confirm"; busy: boolean; error: string } | null
+  >(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -84,6 +99,7 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
     setDrafts(new Map());
     setShareChoice(new Map());
     setAdding(null);
+    setFoodEdit(null);
     setHadDays(days);
     setConfirmed(false);
     setOpenMeals(new Set());
@@ -111,18 +127,6 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
   }
 
   /**
-   * حفظ الوجبات المعدّلة أولاً، وبعدين التفريط بالمعرّفات اللي طلعت.
-   *
-   * 🔑 **الوجبة المشتركة ما بتنعدّل بالصمت.** نفس الوجبة ممكن تكون بتفريط
-   * تاني، وتعديلها هناك بيصير بلا ما حدا يطلبه. فلو كانت مشتركة بينسأل:
-   * نسخة لهاد التفريط (الافتراضي) ولا تعديل للكل. وإذا هي مستعملة هون وبس،
-   * بتنعدّل بمحلّها وما في سؤال من ولا إشي.
-   *
-   * ⚠️ **والترتيب مقصود:** لو وقع الحفظ بنص الطريق، اللي انحفظ وجبات —
-   * والتفريط بعده بيتصلّح بإعادة الكبس. العكس (تفريط بيشاور على نسخة ما
-   * انخلقت) بيكسر التفريط نفسه.
-   */
-  /**
    * الناقص قبل ما نبعت — ومعه وين يروح المؤشر.
    *
    * 🔴 **«الرمز بالإنجليزية» إجباري وما كان يبيّن هيك.** الخادم بيرفض
@@ -143,6 +147,18 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
     return null;
   }
 
+  /**
+   * حفظ الوجبات المعدّلة أولاً، وبعدين التفريط بالمعرّفات اللي طلعت.
+   *
+   * 🔑 **الوجبة المشتركة ما بتنعدّل بالصمت.** نفس الوجبة ممكن تكون بتفريط
+   * تاني، وتعديلها هناك بيصير بلا ما حدا يطلبه. فلو كانت مشتركة بينسأل:
+   * نسخة لهاد التفريط (الافتراضي) ولا تعديل للكل. وإذا هي مستعملة هون وبس،
+   * بتنعدّل بمحلّها وما في سؤال من ولا إشي.
+   *
+   * ⚠️ **والترتيب مقصود:** لو وقع الحفظ بنص الطريق، اللي انحفظ وجبات —
+   * والتفريط بعده بيتصلّح بإعادة الكبس. العكس (تفريط بيشاور على نسخة ما
+   * انخلقت) بيكسر التفريط نفسه.
+   */
   async function save() {
     const gap = missing();
     if (gap) {
@@ -271,7 +287,12 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
       ) : "—",
       slotType: slot.slot_type as SlotType,
       values: rowValues(food, slot.portion_id, slot.qty),
-      actions: <button className="crmBtn quiet" onClick={() => editMeal(id, (all) => all.filter((_, n) => n !== i))} type="button">حذف</button>,
+      actions: (
+        <>
+          {food && <button className="crmBtn quiet" onClick={() => setFoodEdit({ mealId: id, food, kcal: String(food.per100.kcal), protein: String(food.per100.protein), carb: String(food.per100.carb), fat: String(food.per100.fat), step: "edit", busy: false, error: "" })} type="button">القيم</button>}
+          <button className="crmBtn quiet" onClick={() => editMeal(id, (all) => all.filter((_, n) => n !== i))} type="button">حذف</button>
+        </>
+      ),
       alternatives: slot.alternatives.map((a, n) => {
         const af = d.foods.get(a.food_id);
         const ap = af?.portions.find((p) => p.id === a.portion_id);
@@ -280,6 +301,46 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
       })
     };
   });
+
+  /**
+   * كتابة قيم الصنف — بعد ما تتأكّد بالخطوة التانية.
+   *
+   * ⚠️ بنعيد قراءة الصنف من الرد وبنحطّه بكل وجبة محمّلة، وبعدها
+   * `router.refresh()` لمجاميع الوجبات المطوية (جايّة من الخادم) —
+   * وإلا الرقم المفتوح بيتغيّر والمطوي بيضل كاذب.
+   */
+  async function applyFoodValues() {
+    const edit = foodEdit;
+    if (!edit) return;
+    const f = edit.food;
+    const payload: FoodForm = {
+      ar: f.name.ar, he: f.name.he ?? "", en: f.name.en ?? "",
+      synonyms: f.synonyms.join("، "), category: f.category ?? "",
+      kcal: edit.kcal, protein: edit.protein, carb: edit.carb, fat: edit.fat,
+      portions: f.portions.map((p) => ({ id: p.id, label: p.label.ar, grams: String(p.grams), text: p.label }))
+    };
+    const checked = foodPayload(payload);
+    if (!checked.ok) return setFoodEdit({ ...edit, step: "edit", error: nutritionError(checked.error) });
+    setFoodEdit({ ...edit, busy: true, error: "" });
+    const response = await fetch(`/api/app-foods/${f.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
+    const body = (await response?.json().catch(() => null)) as AppFood | { error?: string } | null;
+    if (!response?.ok || !body || !("id" in body)) {
+      return setFoodEdit({ ...edit, step: "edit", busy: false, error: nutritionError(body && "error" in body ? body.error : undefined) });
+    }
+    setDetails((all) => {
+      const next = new Map(all);
+      for (const [id, d] of next) {
+        if (d === "error" || !d.foods.has(body.id)) continue;
+        const foods = new Map(d.foods);
+        foods.set(body.id, body);
+        next.set(id, { template: d.template, foods });
+      }
+      return next;
+    });
+    setFoodEdit(null);
+    setMessage({ ok: true, text: `انبدّلت قيم «${body.name.ar}» بكل وجبة وتفريط بيستعملها.` });
+    router.refresh();
+  }
 
   const known = ids.map((id) => totalsOf(id));
   const dayTotal = known.every(Boolean) ? sumValues(known) : null;
@@ -431,6 +492,41 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                   {isOpen && (d === undefined ? <p className="crmRowDetail">لحظة…</p> : d === "error" ? <p className="crmEmpty">{nutritionError("UNREACHABLE")}</p> : (
                     <>
                       <MealTable rows={canEdit && slots ? editRows(id, d, slots) : mealRows(d)} empty="وجبة بلا أصناف." />
+                      {foodEdit?.mealId === id && (
+                        <div className="crmCard" data-tone="clay" style={{ padding: 12, display: "grid", gap: 10 }}>
+                          <strong>قيم «{foodEdit.food.name.ar}» لكل 100 غ</strong>
+                          {foodEdit.step === "edit" ? (
+                            <>
+                              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+                                <label className="crmField"><span>سعرات</span><input inputMode="decimal" onChange={(e) => setFoodEdit({ ...foodEdit, kcal: e.target.value })} value={foodEdit.kcal} /></label>
+                                <label className="crmField"><span>بروتين (غ)</span><input inputMode="decimal" onChange={(e) => setFoodEdit({ ...foodEdit, protein: e.target.value })} value={foodEdit.protein} /></label>
+                                <label className="crmField"><span>نشويات (غ)</span><input inputMode="decimal" onChange={(e) => setFoodEdit({ ...foodEdit, carb: e.target.value })} value={foodEdit.carb} /></label>
+                                <label className="crmField"><span>دهون (غ)</span><input inputMode="decimal" onChange={(e) => setFoodEdit({ ...foodEdit, fat: e.target.value })} value={foodEdit.fat} /></label>
+                              </div>
+                              {foodEdit.error && <p className="crmError">{foodEdit.error}</p>}
+                              <div className="crmModalRow">
+                                <button className="crmBtn primary" onClick={() => setFoodEdit({ ...foodEdit, step: "confirm", error: "" })} type="button">كمّلي</button>
+                                <button className="crmBtn quiet" onClick={() => setFoodEdit(null)} type="button">إلغاء</button>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              {/* 🔴 السؤال قبل الكتابة — مش بعدها. الصنف مش ملك هاد التفريط. */}
+                              <p>
+                                من {foodEdit.food.per100.kcal} سعرة · {foodEdit.food.per100.protein} بروتين · {foodEdit.food.per100.carb} نشويات · {foodEdit.food.per100.fat} دهون
+                                {" ← "}
+                                {foodEdit.kcal} سعرة · {foodEdit.protein} بروتين · {foodEdit.carb} نشويات · {foodEdit.fat} دهون
+                              </p>
+                              <p><strong>هاد بيغيّر الصنف نفسه</strong> — بكل وجبة وكل تفريط بيستعمله، <strong>وبخطط المنتسبات الشغّالة كمان</strong> (أرقام يومهن بتنحسب من الصنف، مش محفوظة عندهن). لو بدك تغيّري هاد التفريط وبس، بدّلي الكمية أو الحصة بالجدول فوق.</p>
+                              {foodEdit.error && <p className="crmError">{foodEdit.error}</p>}
+                              <div className="crmModalRow">
+                                <button className="crmBtn primary" disabled={foodEdit.busy} onClick={() => void applyFoodValues()} type="button">{foodEdit.busy ? "لحظة…" : "آه، بدّلي الصنف للكل"}</button>
+                                <button className="crmBtn quiet" disabled={foodEdit.busy} onClick={() => setFoodEdit({ ...foodEdit, step: "edit" })} type="button">رجوع</button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                       {canEdit && (
                         adding === id ? (
                           <FoodPicker label={`صنف جديد لـ${t?.name.ar ?? "الوجبة"}`} onPick={(food) => {
