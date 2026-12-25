@@ -112,6 +112,77 @@ export function owedFormLinks(journeyId: number): OwedFormLink[] {
   }));
 }
 
+/**
+ * حالة روابط الاستمارة بدفعة — ومين ما وصلها.
+ *
+ * 🔴 **«انبعت» بتنكتب لما ميتا تقبل الطلب، والفشل بيجي بعدين.** الرد
+ * الأول بيقول «قبلت»، وحالة «failed» بتوصل بالويبهوك بعد ثواني — فصفّ
+ * `journey_form_sends` بيضل `sent` بينما الرسالة ماتت. صار بكلين 17.1
+ * (25.12): 10 روابط «انبعتت»، تنتين منهن ما وصلوا لأنّ الرقم ناقص رقم
+ * (`+9728482963` و`+9725344915` — سبع خانات بعد 972 بدل تسع)، وولا
+ * إشي بالشاشة بيقول هيك.
+ */
+export type FormLinkState = {
+  reached: number;
+  failed: Array<{ memberId: number; name: string; phone: string }>;
+};
+
+export function formLinkState(journeyId: number): FormLinkState {
+  const rows = getDb()
+    .prepare(
+      `SELECT mem.id AS memberId, mem.name, mem.phone, s.state AS sendState, m.status AS msgStatus
+         FROM journey_form_sends s
+         JOIN journey_enrollments e ON e.id = s.enrollment_id
+         JOIN members mem ON mem.id = e.member_id
+    LEFT JOIN messages m ON m.id = s.message_id
+        WHERE e.journey_id = ?
+     ORDER BY s.attempted_at`
+    )
+    .all(journeyId) as Array<{ memberId: number; name: string; phone: string; sendState: string; msgStatus: string | null }>;
+
+  const failed = rows.filter((row) => row.sendState === "failed" || row.msgStatus === "failed");
+  return {
+    reached: rows.length - failed.length,
+    failed: failed.map((row) => ({ memberId: row.memberId, name: row.name, phone: row.phone }))
+  };
+}
+
+/**
+ * رابط استمارة فشل على رقم **انتصلّح بعدها** بينبعت من جديد.
+ *
+ * نفس منطق `reopenFailedSendsOnNewNumbers` للرسائل — وما كان مطبّق على
+ * روابط الاستمارة: صفّ موجود بـ`journey_form_sends` بيشيل المنتسبة من
+ * المستحقين للأبد، حتى لو الرسالة ماتت والرقم انتصلّح بعدها.
+ *
+ * 🔒 **بالرقم المتبدّل وبس** — مش بأي فشل. إعادة المحاولة على نفس
+ * الرقم الغلط بتفشل كل خمس دقايق للأبد، وبتخلّي ميتا تشوف طقم إرسال
+ * بيدقّ على رقم ميّت.
+ */
+export function reopenFailedFormLinksOnNewNumbers() {
+  const db = getDb();
+  const stale = db
+    .prepare(
+      `SELECT s.enrollment_id AS enrollmentId
+         FROM journey_form_sends s
+         JOIN journey_enrollments e ON e.id = s.enrollment_id
+         JOIN journeys j ON j.id = e.journey_id
+         JOIN members mem ON mem.id = e.member_id
+         JOIN messages m ON m.id = s.message_id
+        WHERE j.status = 'active'
+          AND e.state = 'active'
+          AND (s.state = 'failed' OR m.status = 'failed')
+          AND m.sent_to_phone IS NOT NULL
+          AND m.sent_to_phone <> mem.phone`
+    )
+    .all() as Array<{ enrollmentId: number }>;
+
+  for (const row of stale) {
+    db.prepare("DELETE FROM journey_form_sends WHERE enrollment_id = ?").run(row.enrollmentId);
+  }
+
+  return { reopened: stale.length };
+}
+
 function record(input: { enrollmentId: number; formId: number; state: "sent" | "failed"; messageId?: number | null; error?: string | null }) {
   getDb()
     .prepare(

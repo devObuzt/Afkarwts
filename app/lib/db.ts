@@ -734,6 +734,26 @@ export function phoneForWhatsApp(phone: string) {
 // Accepts local formats commonly found in exports: "0526993229", "526993229",
 // "972526993229", "+972 52-699-3229" — all normalize to +972...
 // Local 056/059 prefixes belong to Palestinian carriers (Ooredoo/Jawwal) → +970.
+/**
+ * رقم محلي **كامل**: بعد 972 أو 970 لازم تسع خانات.
+ *
+ * 🔴 **الرقم الناقص بينقلب لرقم كامل الشكل وميت.** `normalizeImportPhone`
+ * بتحط `+972` على أي شي ما عرفته، فـ«08482963» (تمان خانات) بتطلع
+ * `+9728482963` — بتبيّن رقم صحيح بالشاشة، وميتا بترميه بـ«Something
+ * went wrong». صار بكلين 17.1 (25.12): تنتين ما وصلهن رابط الاستمارة
+ * (`+9728482963` و`+9725344915`) والشاشة كانت تقول «انبعت».
+ *
+ * الطول هو كل اللي منفحصه: شركة الاتصالات مش شغلنا، بس «سبع خانات بعد
+ * 972» مش رقم بأي حال.
+ */
+export function localPhoneIsComplete(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("972") || digits.startsWith("970")) {
+    return digits.length === 12;
+  }
+  return true;
+}
+
 export function normalizeImportPhone(raw: string) {
   const digits = raw.replace(/[^\d]/g, "");
 

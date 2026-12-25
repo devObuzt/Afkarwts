@@ -4,10 +4,12 @@ import {
   getDb,
   getMember,
   listGroupMembers,
+  localPhoneIsComplete,
   normalizeImportPhone,
   updateMemberProfile
 } from "../db";
 import { ensureSubmissionForMember } from "../forms/enroll-row";
+import { cleanPathForm } from "./clean-path";
 import { SEND_WINDOW_MS } from "./engine";
 import { recordCatchUp } from "./catch-up";
 import { stepDueAt } from "./schedule";
@@ -85,7 +87,17 @@ export function planRows(journeyId: number, rows: JoinInput[]): RowPlan[] {
     const raw = (row.phone ?? "").trim();
     const name = (row.name ?? "").trim();
     const city = (row.city ?? "").trim();
-    const phone = raw ? normalizeImportPhone(raw) : "";
+    /*
+     * 🔴 **`normalizeImportPhone` بترمي** على أشكال زي «08482963» —
+     * ومعاينة الضمّ كانت بتوقع كلها بـ500 بسبب سطر واحد. سطر ما انقرا
+     * = مشكلة بالسطر، مش انهيار بالطلب.
+     */
+    let phone = "";
+    try {
+      phone = raw ? normalizeImportPhone(raw) : "";
+    } catch {
+      phone = "";
+    }
 
     const plan: RowPlan = { index, raw, name, city, phone, problem: null, existing: null };
 
@@ -95,6 +107,13 @@ export function planRows(journeyId: number, rows: JoinInput[]): RowPlan[] {
     }
     if (!phone || phone.replace(/\D/g, "").length < 8) {
       plan.problem = "الرقم ما انقرا.";
+      return plan;
+    }
+    // 🔴 الناقص بيصير `+972…` كامل الشكل وميت — بينمسك هون، بالباب،
+    // وهي لسّه قاعدة قدّام الشاشة وبتقدر تصلّحه.
+    if (!localPhoneIsComplete(phone)) {
+      const digits = phone.replace(/\D/g, "");
+      plan.problem = `الرقم ناقص — ${digits.length - 3} خانات بعد ${digits.slice(0, 3)} بدل تسعة. صلّحيه قبل الضمّ.`;
       return plan;
     }
 
@@ -319,6 +338,7 @@ export function joinMembers(journeyId: number, request: JoinRequest, now = new D
       const row = ensureSubmissionForMember({
         memberId,
         groupId: journey.groupId,
+        formId: cleanPathForm(journeyId),
         name: member.name,
         phone: member.phone,
         city: member.city

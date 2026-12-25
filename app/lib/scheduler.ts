@@ -55,6 +55,16 @@ if (!globalForScheduler.__afkarSchedulerStarted) {
           console.log(`Reopened ${result.reopened} failed sends on corrected numbers.`);
         }
       })
+      // ورابط الاستمارة كمان: كان خارج هاي القاعدة، فرقم انتصلّح بعد
+      // فشل الرابط كان بيضل بلا استمارة للأبد.
+      .then(() =>
+        import("./journeys/form-link").then((module) => {
+          const links = module.reopenFailedFormLinksOnNewNumbers();
+          if (links.reopened) {
+            console.log(`Reopened ${links.reopened} failed form links on corrected numbers.`);
+          }
+        })
+      )
       .catch((error) => console.error("Retry-on-new-number failed:", error))
       .finally(() => {
         runDueJourneys().catch((error) => console.error("Journey scheduler tick failed:", error));

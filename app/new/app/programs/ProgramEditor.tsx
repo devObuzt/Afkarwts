@@ -69,13 +69,13 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
   const editor = useRef<HTMLElement>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
-  const foot = useRef<HTMLDivElement>(null);
 
   // The editor opens under the list: a long list would hide that anything happened.
   useEffect(() => { if (editing) editor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [editing]);
 
   const byId = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates]);
   const ids = form.days[0]?.meal_template_ids ?? [];
+  const clearBad = () => { if (badField) setBadField(null); };
   const setIds = (next: string[]) => {
     setForm((f) => ({ ...f, days: [{ ...f.days[0]!, meal_template_ids: next }] }));
     setOpenMeals(new Set());
@@ -165,7 +165,7 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
       setMessage({ ok: false, text: gap.text });
       setBadField(gap.field ?? null);
       const field = gap.field === "key" ? keyField.current : gap.field === "name" ? nameField.current : null;
-      (field ?? foot.current)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      (field ?? editor.current)?.scrollIntoView({ behavior: "smooth", block: field ? "center" : "start" });
       field?.focus();
       return;
     }
@@ -392,6 +392,16 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
         <section className="crmCard" data-tone="forest" ref={editor} style={{ scrollMarginTop: 60 }}>
           <header><span className="crmDot" /><h2>{editing === "new" ? "تفريط جديد" : form.name}</h2></header>
           <div className="crmPad" style={{ display: "grid", gap: 12 }}>
+            {/* 🔴 **التحذير فوق، قبل الحقول.** المؤشر لحاله ما بيكفي: الشاشة
+                بتنطّ وحقل بينوّر، وهي بتشوف إشي صار وما بتعرف شو بدّه منها.
+                فالسطر الأول بيقول **شو الناقص بالاسم** قبل ما تدوّر. */}
+            {message && !message.ok && (
+              <div className="crmError" role="alert">
+                {badField
+                  ? <><strong>ما انحفظ — حقل إجباري فاضي:</strong> «{badField === "key" ? "رمز بالإنجليزية" : "اسم التفريط"}» (محدَّد بالأحمر تحت). عبّيه وكبسي «احفظي التفريط» من جديد.</>
+                  : <><strong>ما انحفظ.</strong> {message.text}</>}
+              </div>
+            )}
             {editing !== "new" && <p className="crmRowDetail">التعديل يصل لمن تُسجَّل من الآن. من على التفريط تحتفظ بخطتها.</p>}
             {hadDays > 1 && (
               <div className="crmCard" data-tone="clay" style={{ padding: 12, display: "grid", gap: 8 }}>
@@ -406,12 +416,12 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
             )}
             {templates.length === 0 && <p className="crmEmpty">لا وجبات بعد — ابدئي من «الوجبات».</p>}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <label className="crmField" style={{ flex: 2, minWidth: 180 }}><span>اسم التفريط</span><input disabled={!canEdit} maxLength={200} onChange={(e) => setForm({ ...form, name: e.target.value })} ref={nameField} value={form.name} />
+              <label className="crmField" style={{ flex: 2, minWidth: 180 }}><span>اسم التفريط</span><input disabled={!canEdit} maxLength={200} onChange={(e) => { clearBad(); setForm({ ...form, name: e.target.value }); }} ref={nameField} style={badField === "name" ? { borderColor: "var(--clay)" } : undefined} value={form.name} />
                 {badField === "name" && <span className="crmRowDetail" style={{ color: "var(--clay)" }}>اكتبي الاسم.</span>}
               </label>
               <label className="crmField" style={{ flex: 1, minWidth: 150 }}>
                 <span>رمز بالإنجليزية — إجباري ولا يتغيّر</span>
-                <input dir="ltr" disabled={!canEdit || editing !== "new"} maxLength={40} onChange={(e) => setForm({ ...form, key: e.target.value })} placeholder="extra-1500" ref={keyField} value={form.key} />
+                <input dir="ltr" disabled={!canEdit || editing !== "new"} maxLength={40} onChange={(e) => { clearBad(); setForm({ ...form, key: e.target.value }); }} placeholder="extra-1500" ref={keyField} style={badField === "key" ? { borderColor: "var(--clay)" } : undefined} value={form.key} />
                 {editing === "new" && <span className="crmRowDetail" style={badField === "key" ? { color: "var(--clay)" } : undefined}>حروف إنجليزية صغيرة وأرقام وشرطات — بلاه ما بينحفظ.</span>}
               </label>
               <label className="crmField" style={{ width: 120 }}><span>المدة بالأيام</span><input disabled={!canEdit} inputMode="numeric" onChange={(e) => setForm({ ...form, length_days: e.target.value })} value={form.length_days} /></label>
@@ -579,7 +589,7 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
 
             {/* الرسالة **فوق** الأزرار: تحتهن كانت آخر إشي بصفحة طويلة،
                 وبخط رمادي باهت — فـ«ما انحفظ وما بعرف ليش». */}
-            {message && <p className={message.ok ? "crmRowDetail" : "crmError"} ref={foot} role="status">{message.text}</p>}
+            {message?.ok && <p className="crmRowDetail" role="status">{message.text}</p>}
 
             {canEdit && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

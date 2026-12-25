@@ -472,6 +472,14 @@ export default async function ReportPage({
                       itself it stops being a table cell, and the column
                       collapsed to 9px with the date stacked letter by letter. */}
                   <span className="crmLtr">{row.submittedAt.slice(0, 10)}</span>
+                  {/* 🔴 بلا هالسطر الصفّ بيقرا «عبّت» وهي لسّه ما عبّت:
+                      الاسم والتلفون والبلدة منقولين من سجلّها القديم،
+                      والتاريخ هو يوم ما انضافت للمسار مش يوم تسجيل. */}
+                  {!row.filled && (
+                    <span className="crmRowDetail" style={{ display: "block", color: "var(--clay)" }}>
+                      لسّه ما عبّت
+                    </span>
+                  )}
                 </td>
                 {grid.nameColumn !== null && answerCell(row, grid.nameColumn, "colName")}
                 {printing ? (

@@ -6,7 +6,8 @@ import { getDb } from "@/app/lib/db";
 import { journeyFunnel, journeyLabel, stepBreakdown } from "@/app/lib/journeys/report";
 import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
-import { owedFormLinks } from "@/app/lib/journeys/form-link";
+import { cleanPathForm } from "@/app/lib/journeys/clean-path";
+import { formLinkState, owedFormLinks } from "@/app/lib/journeys/form-link";
 import { count, day, members as memberCount } from "../../format";
 import { AddMembers } from "./AddMembers";
 import { Members, type MemberRow } from "./Members";
@@ -29,10 +30,26 @@ export default async function CohortPage({
 
   const label = journeyLabel(journeyId);
   // A path and its registration form meet at the group.
-  const form = listForms().find((candidate) => candidate.groupId === journey.groupId);
+  /**
+   * 🔑 استمارة **المسار** أولاً، وبعدها استمارة المجموعة.
+   *
+   * المجموعة بتقدر تحمل أكتر من استمارة (دفعة راحت + دفعة اليوم)،
+   * و`find` بترجّع أول وحدة بالترتيب — يعني الكرت بيقدر يوديكي على
+   * تقرير الدفعة القديمة وإنتِ بتظنّيه تقرير اليوم.
+   */
+  const ownForm = cleanPathForm(journeyId);
+  const forms = listForms();
+  const form = (ownForm ? forms.find((candidate) => candidate.id === ownForm) : null)
+    ?? forms.find((candidate) => candidate.groupId === journey.groupId);
   const funnel = journeyFunnel(journeyId);
   // مين مستحق رابط استمارة ولسّه ما أخده — بتقرا صفر لأي مسار مش كلين.
   const owedNow = journey.status === "draft" ? owedFormLinks(journeyId).length : 0;
+  /**
+   * 🔴 **«انبعت» مش «وصل».** حالة الصفّ بتنكتب لما ميتا تقبل الطلب،
+   * والموت بيجي بالويبهوك بعدها — فبلا هالسطر، رقم ناقص خانة بيضل
+   * «انبعتت» بالشاشة وما حدا بيعرف إنها بلا استمارة.
+   */
+  const links = form ? formLinkState(journeyId) : { reached: 0, failed: [] };
   const steps = stepBreakdown(journeyId);
 
   const members = getDb()
@@ -121,6 +138,12 @@ export default async function CohortPage({
               القوائم بتنبنى من التسجيلات المقبولة، وبترتيب مسار التوصيل.
             </p>
           </div>
+          {links.failed.length > 0 && (
+            <div className="crmError" role="alert" style={{ flex: "1 1 100%" }}>
+              <strong>رابط الاستمارة ما وصل لـ{links.failed.length} من المنتسبات</strong> — ميتا رمت الرسالة، وغالباً الرقم ناقص أو غلط:{" "}
+              {links.failed.map((row) => `${row.name || "بلا اسم"} (${row.phone})`).join(" · ")}. صلّحي الرقم من صفحة المنتسبة والرابط بينبعت لحاله بالتيك الجاي.
+            </div>
+          )}
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginInlineStart: "auto" }}>
             <Link className="crmBtn quiet" href={`/new/forms/${form.id}/report`}>
               تقرير الاستمارات

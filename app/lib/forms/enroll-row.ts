@@ -50,11 +50,21 @@ export type EnrollRow = { submissionId: number; created: boolean };
 export function ensureSubmissionForMember(input: {
   memberId: number;
   groupId: number;
+  /**
+   * استمارة الدفعة نفسها لما نعرفها.
+   *
+   * 🔑 **المسار بيقول استمارته، ما منستنتجها من المجموعة.** المجموعة
+   * ممكن تحمل أكتر من استمارة (دفعة سابقة + دفعة اليوم)، و`formForGroup`
+   * بتختار وحدة بترتيب — فصفّ المنضمّ بيقدر ينزل على استمارة تانية غير
+   * اللي المسار بيعرضها بالتقرير، وبيختفي عن الورقة اللي أفكار شغّالة
+   * عليها. الاستنتاج بيضل للمسارات اللي بلا استمارة مربوطة.
+   */
+  formId?: number | null;
   name: string;
   phone: string;
   city?: string;
 }): EnrollRow | null {
-  const formId = formForGroup(input.groupId);
+  const formId = input.formId ?? formForGroup(input.groupId);
   if (!formId) {
     return null;
   }

@@ -114,6 +114,15 @@ export type SubmissionGrid = {
     memberId: number | null;
     state: string;
     submittedAt: string;
+    /**
+     * هل عبّت الاستمارة فعلاً، ولا الصفّ انفتحلها بالضمّ.
+     *
+     * 🔴 **الصفّ المفتوح بالضمّ بيشبه تسجيل تماماً** — اسمها وتلفونها
+     * وبلدتها منقولين من سجلّها (من دفعة قديمة غالباً)، وبخانة التاريخ
+     * بيوم ما انضافت. فأفكار بتقرا الصفّ كإنها «عبّت» — وهي لسّه ما
+     * عبّت ولا سؤال. والفرق بينهن `source`.
+     */
+    filled: boolean;
     cells: string[];
     /** Her phone as stored, so the table can group two registrations as one woman. */
     phone: string;
@@ -398,7 +407,7 @@ export function submissionGrid(formId: number, filter: { state?: string } = {}):
 
   const submissions = db
     .prepare(
-      `SELECT id, state, submitted_at, member_id, phone, name, city,
+      `SELECT id, state, submitted_at, source, member_id, phone, name, city,
               hebrew_name, hebrew_city
          FROM form_submissions
         WHERE ${where.join(" AND ")}
@@ -460,6 +469,7 @@ export function submissionGrid(formId: number, filter: { state?: string } = {}):
       memberId: submission.member_id === null ? null : Number(submission.member_id),
       state: String(submission.state),
       submittedAt: String(submission.submitted_at),
+      filled: String(submission.source ?? "form") === "form",
       cells: columns.map((column) => given.get(column) ?? ""),
       answerIds: columns.map((column) => ids.get(column) ?? null),
       phone,

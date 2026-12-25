@@ -126,3 +126,75 @@ test("وتسليم مرفوض ما بيعتبر تعبئة — المنتسبة 
     [rejected.id]
   );
 });
+
+/**
+ * 🔴 **رقم ناقص خانة بيطلع «انبعت» والرسالة ميتة.**
+ *
+ * صار بكلين 17.1 (25.12): عشرة روابط انبعتت، تنتين ما وصلوا —
+ * `+9728482963` و`+9725344915`، سبع خانات بعد 972 بدل تسع. ميتا بتقبل
+ * الطلب وبترجّع `wamid`، وبعدين بتكتب `failed` بالويبهوك: صفّ الإرسال
+ * بيضل `sent` وولا إشي بالشاشة بيقول إنها بلا استمارة.
+ */
+test("الرابط اللي ماتت رسالته بينعدّ «ما وصل»، وبينبعت من جديد لما ينتصلّح الرقم", async () => {
+  const { createTemplate, createStep, syncEnrollments } = await import("@/app/lib/journeys/store");
+  const { setCleanTemplate, openCleanPath } = await import("@/app/lib/journeys/clean-path");
+  const { formLinkState, owedFormLinks, reopenFailedFormLinksOnNewNumbers } = await import("@/app/lib/journeys/form-link");
+  const { getDb, createMember, createMessage, updateMessageStatus, updateMemberPhone } = await import("@/app/lib/db");
+
+  const template = createTemplate({ name: "كلين" });
+  createStep({
+    templateId: template.id, week: 1, weekday: 3, sendTime: "14:00",
+    templateName: "clean_start_announcement_v2", templateLanguage: "ar", bodyParams: ["17.1"],
+    templatePreview: "بيبلش {{1}}"
+  });
+  setCleanTemplate(template.id);
+
+  const cohort = openCleanPath({ startDate: "2027-01-17" });
+  assert.ok(cohort.ok, cohort.ok ? "" : cohort.error);
+  if (!cohort.ok) return;
+
+  const db = getDb();
+  // الدفعة بتنفتح مسودّة — والإعادة بتشتغل على الشغّال وبس.
+  db.prepare("UPDATE journeys SET status = 'active', activated_at = CURRENT_TIMESTAMP WHERE id = ?").run(cohort.journeyId);
+  const broken = createMember({ name: "رقمها ناقص", phone: "+9728482963" })!;
+  db.prepare("INSERT INTO member_groups (member_id, group_id) VALUES (?, ?)").run(broken.id, cohort.groupId);
+  syncEnrollments(cohort.journeyId, new Date());
+  const enrollment = db
+    .prepare("SELECT id FROM journey_enrollments WHERE journey_id = ?")
+    .get(cohort.journeyId) as { id: number };
+
+  // زي ما بيصير بالإنتاج: ميتا قبلت، فانكتب «sent»، وبعدين ماتت.
+  const message = createMessage({
+    memberId: broken.id, direction: "outgoing", body: "رابط", status: "pending", sendKey: "clean_form_link"
+  });
+  db.prepare("UPDATE messages SET sent_to_phone = ? WHERE id = ?").run(broken.phone, message.id);
+  db.prepare(
+    "INSERT INTO journey_form_sends (enrollment_id, form_id, state, message_id) VALUES (?, ?, 'sent', ?)"
+  ).run(enrollment.id, cohort.formId, message.id);
+  updateMessageStatus(message.id, { status: "failed", error: "Something went wrong" });
+
+  // الشاشة لازم تقول «ما وصل» — مش «انبعت».
+  const state = formLinkState(cohort.journeyId);
+  assert.equal(state.reached, 0);
+  assert.deepEqual(state.failed.map((row) => row.phone), ["+9728482963"]);
+
+  // ولا إعادة محاولة على نفس الرقم الميت: بتفشل كل تيك للأبد.
+  assert.equal(reopenFailedFormLinksOnNewNumbers().reopened, 0);
+  assert.equal(owedFormLinks(cohort.journeyId).length, 0);
+
+  // وبعد ما ينتصلّح الرقم: بتصير مستحقة من جديد.
+  updateMemberPhone(broken.id, "+972508482963");
+  assert.equal(reopenFailedFormLinksOnNewNumbers().reopened, 1);
+  assert.equal(owedFormLinks(cohort.journeyId).length, 1);
+});
+
+/** الرقم الناقص بينمسك بالباب، قبل ما يصير منتسبة برقم ميت. */
+test("ضمّ برقم ناقص خانة: بينرفض بالمعاينة مع سبب واضح", async () => {
+  const { planRows } = await import("@/app/lib/journeys/join");
+  const rows = planRows(0, [
+    { name: "ناقص", phone: "9728482963" },
+    { name: "تمام", phone: "0508482963" }
+  ]);
+  assert.match(String(rows[0]?.problem), /ناقص/);
+  assert.equal(rows[1]?.problem, null);
+});
