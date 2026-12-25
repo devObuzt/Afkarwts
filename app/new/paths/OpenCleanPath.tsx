@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * فتح دفعة كلين بكبسة.
@@ -19,6 +20,17 @@ import { useEffect, useState } from "react";
  * ⚠️ **التاريخ محصور بالأحد** لأنّ كلين بيبلش الأحد دايماً، والفحص
  * بالسيرفر كمان. والشاشة بتعرض الأربعاء اللي رح تطلع فيه أول رسالة
  * قبل الكبس — عشان ما يكون في مفاجأة بتاريخ ما حدا شافه.
+ *
+ * 🔴 **وبالآخر بتسأل: نشغّلها؟** الدفعة بتنفتح **مسودّة**، والمسودّة
+ * بتنحفظ وما بتشتغل: المشغّل بيمرّ على `status = 'active'` وبس، فما
+ * بينبعت ولا رابط استمارة ولا ولا رسالة — بينما الشاشة بتعرض الدفعة
+ * وتقرير الاستمارات بيمتلي عادي مع كل ضمّ. يعني كل إشي شكله ماشي.
+ *
+ * صار فعلياً: «كلين 17.1» قعدت مسودّة **خمس أيام** (20→25.12)،
+ * انضمّوا عليها منتسبين، وولا وحدة أخدت رابط استمارتها. ولحظة ما
+ * انكبس «شغّل» طلعوا كلهن بأول دورة. وسام: «على الأغلب ما في سبب إنه
+ * ما يشغّلوش المسار لما يفتحوه» — فالسؤال بينسأل هون، بلحظة الفتح،
+ * بدل ما يضل خيار ما حدا بيمرّ عليه.
  */
 
 type GroupOption = { id: number; name: string; members: number; journeyId: number | null };
@@ -45,6 +57,15 @@ export function OpenCleanPath() {
   const [formMode, setFormMode] = useState<"new" | "pick">("new");
   const [groupId, setGroupId] = useState("");
   const [formId, setFormId] = useState("");
+
+  /** الدفعة اللي لسّه انفتحت — موجودة يعني نافذة «نشغّلها؟» مفتوحة. */
+  const [opened, setOpened] = useState<{ journeyId: number; name: string; startDate: string } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
+  // البورتال بينزل على `document.body`، وهاد مش موجود وقت الرندر على
+  // الخادم — فما بينرسم إلا بعد ما يركّب.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   // الموجود بينجاب لمّا تنفتح اللوحة — مش مع كل رندر للصفحة.
   useEffect(() => {
@@ -88,35 +109,131 @@ export function OpenCleanPath() {
         formId: formMode === "pick" ? Number(formId) : null
       })
     });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; journeyId?: number };
+    const payload = (await response.json().catch(() => ({}))) as { error?: string; journeyId?: number; name?: string };
     setBusy(false);
     if (!response.ok) {
       setError(payload.error ?? "ما زبطت.");
       return;
     }
     setOpen(false);
+    const wasStart = startDate;
     setStartDate("");
     setGroupMode("new");
     setFormMode("new");
     setGroupId("");
     setFormId("");
     if (payload.journeyId) {
-      router.push(`/new/paths/${payload.journeyId}`);
+      // 🔑 **ما منروح على المسار قبل ما نسأل.** التحويل لصفحة المسار
+      // كان بيخلّي القرار «كبسة بمكان تاني»، وهي اللي انتنست.
+      setOpened({ journeyId: payload.journeyId, name: payload.name ?? "", startDate: wasStart });
       return;
     }
     router.refresh();
   }
 
+  /** «شغّلي المسار إسا» — نفس مسار `RunControls`، بلحظة الفتح. */
+  async function startNow() {
+    if (!opened) {
+      return;
+    }
+    setStarting(true);
+    setStartError("");
+    const response = await fetch(`/api/journeys/${opened.journeyId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "active" })
+    });
+    setStarting(false);
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      // 🔴 الدفعة **انفتحت** حتى لو التشغيل فشل — فالرسالة بتقول هيك،
+      // وبتضل كبسة «روحي عالمسار» شغّالة. بلاها بيبان كإنّ كل إشي فشل
+      // وبينفتح دفعة تانية فوق الأولى.
+      setStartError(payload.error ?? "ما زبط التشغيل — الدفعة انفتحت، شغّليها من صفحة المسار.");
+      return;
+    }
+    goToPath();
+  }
+
+  function goToPath() {
+    const id = opened?.journeyId;
+    setOpened(null);
+    setStartError("");
+    if (id) {
+      router.push(`/new/paths/${id}`);
+    }
+    router.refresh();
+  }
+
+  /* 🔑 **النافذة بتنرسم بالحالتين** — اللوحة بتنسكّر لحظة ما الدفعة
+     تنفتح (`setOpen(false)`)، فلو كانت جوّا فرع «مفتوحة» كان السؤال
+     ما بينعرض أبداً: بتنفتح الدفعة وبتختفي الشاشة وخلص. */
+  const dialog =
+    opened && mounted
+      ? createPortal(
+          /* الغلاف `crm` إجباري: البورتال برّا غلاف الصفحة، وقواعد
+             النافذة كلها مكتوبة `.crm .crmModal…`. */
+          <div className="crm crmPortal">
+            <div className="crmModalWrap">
+              <div aria-modal="true" className="crmModal" role="dialog">
+                <h3>الدفعة انفتحت — بتشغّليها إسا؟</h3>
+
+                <p className="crmNote" style={{ marginTop: 4 }}>
+                  {opened.name ? <bdi>{opened.name}</bdi> : "الدفعة"}
+                  {opened.startDate ? ` · بتبلّش الأحد ${arabicDate(opened.startDate)}` : ""}
+                </p>
+
+                {/* 🔴 الجملة اللي كانت ناقصة: «مسودّة» ما إلها معنى
+                    واضح بالشاشة، والنتيجة إنّ كل إشي بيبان ماشي. */}
+                <p className="crmError" style={{ marginTop: 10 }}>
+                  لحد ما تشغّليها، المسار <strong>مسودّة</strong>: بتنحفظ وما بتشتغل — ولا رابط استمارة بيوصل اللي
+                  بتنضمّ، ولا ولا رسالة بتطلع. وتقرير الاستمارات بيمتلي عادي، فما بيبيّن إنّ في إشي واقف.
+                </p>
+
+                {/* شو بيصير فعلاً عند التشغيل — بلا وعد كاذب إنّه «ما
+                    بيبعت إشي». رابط الاستمارة **بيطلع فوراً** لكل
+                    منضمّة، ورسائل البرنامج بتستنى تواريخها. */}
+                <p className="crmNote" style={{ marginTop: 10 }}>
+                  التشغيل معناه: كل وحدة انضمّت أو بتنضمّ بتاخد رابط استمارتها خلال دقايق، ورسائل البرنامج بتطلع
+                  بتواريخها —{" "}
+                  {opened.startDate ? `أول وحدة الأربعاء ${arabicDate(shift(opened.startDate, -4))}` : "أوّلها قبل البداية بأربع أيام"}.
+                </p>
+
+                {startError ? (
+                  <p className="crmError" style={{ marginTop: 10 }}>
+                    {startError}
+                  </p>
+                ) : null}
+
+                <div className="crmModalRow">
+                  <button className="crmBtn primary" disabled={starting} onClick={() => void startNow()} type="button">
+                    {starting ? "…" : "شغّلي المسار إسا"}
+                  </button>
+                  <button className="crmBtn quiet" disabled={starting} onClick={goToPath} type="button">
+                    لاحقاً — روحي عالمسار
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   if (!open) {
     return (
-      <button className="crmBtn primary" onClick={() => setOpen(true)} type="button">
-        افتحي دفعة كلين
-      </button>
+      <>
+        <button className="crmBtn primary" onClick={() => setOpen(true)} type="button">
+          افتحي دفعة كلين
+        </button>
+        {dialog}
+      </>
     );
   }
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
+      {dialog}
       <label>
         يوم بداية الكلين
         <input

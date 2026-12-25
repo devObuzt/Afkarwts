@@ -6,7 +6,8 @@ import { getDb } from "@/app/lib/db";
 import { journeyFunnel, journeyLabel, stepBreakdown } from "@/app/lib/journeys/report";
 import { listForms } from "@/app/lib/forms/store";
 import { getJourney, journeySendCount } from "@/app/lib/journeys/store";
-import { day, members as memberCount } from "../../format";
+import { owedFormLinks } from "@/app/lib/journeys/form-link";
+import { count, day, members as memberCount } from "../../format";
 import { AddMembers } from "./AddMembers";
 import { Members, type MemberRow } from "./Members";
 import { Report } from "./Report";
@@ -30,6 +31,8 @@ export default async function CohortPage({
   // A path and its registration form meet at the group.
   const form = listForms().find((candidate) => candidate.groupId === journey.groupId);
   const funnel = journeyFunnel(journeyId);
+  // مين مستحق رابط استمارة ولسّه ما أخده — بتقرا صفر لأي مسار مش كلين.
+  const owedNow = journey.status === "draft" ? owedFormLinks(journeyId).length : 0;
   const steps = stepBreakdown(journeyId);
 
   const members = getDb()
@@ -73,6 +76,31 @@ export default async function CohortPage({
           <AddMembers journeyId={journeyId} />
         )}
       </header>
+
+      {/* 🔴 **مسودّة بتبيّن زي مسار شغّال.** الصفحة بتعرض المنتسبين
+          والتقرير والإحصاءات، والمشغّل بيمرّ على `status = 'active'`
+          وبس — فولا رسالة بتطلع وولا رابط استمارة بيوصل، وما في ولا
+          علامة. «كلين 17.1» قعدت هيك خمس أيام. فالشريط هون، فوق كل
+          إشي، وبيقول **كم وحدة مستنية** مش بس إنها مسودّة. */}
+      {journey.status === "draft" && (
+        <section className="crmCard crmPad" style={{ display: "grid", gap: 10 }}>
+          <p className="crmError">
+            هاد المسار <strong>مسودّة</strong> — ولا رسالة رح تطلع منه، ولا رابط استمارة بيوصل اللي بتنضمّ.
+            {owedNow > 0
+              ? ` حالياً ${count(owedNow, {
+                  none: "",
+                  one: "منتسبة وحدة مستنية",
+                  two: "منتسبتين مستنيات",
+                  few: "منتسبات مستنيات",
+                  many: "منتسبة مستنية"
+                })} رابط الاستمارة.`
+              : ""}
+          </p>
+          <span>
+            <RunControls journeyId={journeyId} status={journey.status} />
+          </span>
+        </section>
+      )}
 
       {/* 🔑 تقرير الاستمارات مش بس تقرير — هو مصدر اللي بينبعت لشركات
           التوصيل. فالملفات والإرسال بكرت واحد، و**أول سكشن بالصفحة**
