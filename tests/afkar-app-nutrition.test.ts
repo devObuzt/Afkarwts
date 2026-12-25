@@ -117,3 +117,17 @@ test("a menu's weigh-in is 'every X days'; an old hand-typed list stays when 'ev
   assert.ok(legacy.ok);
   assert.deepEqual(legacy.body.weigh_in_days, [0, 6]);
 });
+
+test("وجبة مشتركة: بتنعرف من وجبات اليوم الأول، و«تفريط بأيام» بيخلّي الجواب «ما منجزم»", async () => {
+  const { mealSharedBy } = await import("@/app/lib/afkar-app/nutrition");
+  const here = { id: "p1", name: "كلين 1500", meal_template_ids: ["m1", "m2"] };
+  const other = { id: "p2", name: "كلين 1800", meal_template_ids: ["m2"] };
+  // التفريط اللي بتعدّليه نفسه ما بينحسب «غيرك».
+  assert.deepEqual(mealSharedBy([here, other], "p1", "m1"), { others: [], unsure: false, shared: false });
+  assert.deepEqual(mealSharedBy([here, other], "p1", "m2"), { others: ["كلين 1800"], unsure: false, shared: true });
+  // 🔴 تفريط بأيام: ممكن يستعملها بيوم تالت وما منشوفه — فما منجزم، وبينسأل.
+  const old = { id: "p3", name: "قديم بأيام", cycle_days: 7, meal_template_ids: ["m9"] };
+  assert.deepEqual(mealSharedBy([here, old], "p1", "m1"), { others: [], unsure: true, shared: true });
+  // تفريط جديد لسّه بلا معرّف: كل الباقي «غيرك».
+  assert.deepEqual(mealSharedBy([here], null, "m1"), { others: ["كلين 1500"], unsure: false, shared: true });
+});

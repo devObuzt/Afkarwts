@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppProgram } from "@/app/lib/afkar-app/person";
-import { nutritionError, parseAmount, type AppFood, type AppProgramFull, type AppTemplate, type AppTemplateRow, type Goals, type ProgramForm } from "@/app/lib/afkar-app/nutrition";
-import { rowValues, runningKcal, sumValues, weighInEvery } from "@/app/lib/afkar-app/meal-math";
+import { mealSharedBy, nutritionError, parseAmount, type AppFood, type AppProgramFull, type AppTemplate, type AppTemplateRow, type Goals, type ProgramForm, type SlotForm, type SlotType, type Values } from "@/app/lib/afkar-app/nutrition";
+import { mealTotals, rowValues, runningKcal, sumValues, weighInEvery } from "@/app/lib/afkar-app/meal-math";
+import { FoodPicker } from "../FoodPicker";
 import { MacroSummary } from "../MacroSummary";
 import { MealTable, type MealRow } from "../MealTable";
 
@@ -35,6 +36,17 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
   const [confirmed, setConfirmed] = useState(false);
   const [openMeals, setOpenMeals] = useState<Set<number>>(new Set());
   const [details, setDetails] = useState<Map<string, Detail | "error">>(new Map());
+  /**
+   * الوجبات اللي انتعدّلت من جوّا التفريط — المفتاح معرّف الوجبة.
+   *
+   * 🔑 **التعديل بيضل محلي لحد الحفظ.** وهي عم «تلعب شوي» بتنزل كالوري
+   * وبتطلّع، لازم المجموع و«ضلّ كم» يتحرّكوا معها على طول — بس ولا كتابة
+   * بتروح على الوجبة قبل ما تكبس حفظ.
+   */
+  const [drafts, setDrafts] = useState<Map<string, SlotForm[]>>(new Map());
+  /** للوجبة المشتركة: «نسخة لهاد التفريط» ولا «عدّليها لكل التفريطات». */
+  const [shareChoice, setShareChoice] = useState<Map<string, "copy" | "all">>(new Map());
+  const [adding, setAdding] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,6 +76,10 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
 
   function start(next: ProgramForm, id: string | "new", days: number) {
     setForm(next);
+    // مسودّات تفريط سابق ما إلها شغل بهاد — وبتنحفظ عليه لو ضلّت.
+    setDrafts(new Map());
+    setShareChoice(new Map());
+    setAdding(null);
     setHadDays(days);
     setConfirmed(false);
     setOpenMeals(new Set());
@@ -90,20 +106,106 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
     setDetails((all) => new Map(all).set(id, body ? { template: body.template, foods: new Map(body.foods.map((f) => [f.id, f])) } : "error"));
   }
 
+  /**
+   * حفظ الوجبات المعدّلة أولاً، وبعدين التفريط بالمعرّفات اللي طلعت.
+   *
+   * 🔑 **الوجبة المشتركة ما بتنعدّل بالصمت.** نفس الوجبة ممكن تكون بتفريط
+   * تاني، وتعديلها هناك بيصير بلا ما حدا يطلبه. فلو كانت مشتركة بينسأل:
+   * نسخة لهاد التفريط (الافتراضي) ولا تعديل للكل. وإذا هي مستعملة هون وبس،
+   * بتنعدّل بمحلّها وما في سؤال من ولا إشي.
+   *
+   * ⚠️ **والترتيب مقصود:** لو وقع الحفظ بنص الطريق، اللي انحفظ وجبات —
+   * والتفريط بعده بيتصلّح بإعادة الكبس. العكس (تفريط بيشاور على نسخة ما
+   * انخلقت) بيكسر التفريط نفسه.
+   */
   async function save() {
     setBusy(true);
     setMessage(null);
+    let mealIds = [...ids];
+    for (const [id, slots] of drafts) {
+      if (!ids.includes(id)) continue; // وجبة انشالت من التفريط بعد ما انتعدّلت
+      const d = details.get(id);
+      if (!d || d === "error") continue;
+      const copy = sharing(id).shared && (shareChoice.get(id) ?? "copy") === "copy";
+      const name = copy ? `${d.template.name.ar} — ${form.name.trim() || form.key || "تفريط"}`.slice(0, 200) : d.template.name.ar;
+      const payload = {
+        name, name_text: copy ? { ar: name } : d.template.name,
+        time: d.template.default_time ?? "", note: d.template.note?.ar ?? "", note_text: d.template.note, slots
+      };
+      const response = await fetch(copy ? "/api/app-templates" : `/api/app-templates/${id}`, {
+        method: copy ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      }).catch(() => null);
+      const saved = response ? await response.json().catch(() => ({})) : {};
+      if (!response?.ok) {
+        setBusy(false);
+        return setMessage({ ok: false, text: `${d.template.name.ar}: ${nutritionError(saved.error ?? "UNREACHABLE")}${typeof saved.row === "number" ? ` (الصنف ${saved.row + 1})` : ""}` });
+      }
+      if (copy) {
+        if (!saved.id) {
+          setBusy(false);
+          return setMessage({ ok: false, text: `${d.template.name.ar}: النسخة انحفظت بلا معرّف — جرّبي كمان مرة.` });
+        }
+        mealIds = mealIds.map((x) => (x === id ? (saved.id as string) : x));
+      }
+    }
+
+    const sending = { ...form, days: [{ ...form.days[0]!, meal_template_ids: mealIds }] };
     const response = await fetch(editing === "new" ? "/api/app-programs" : `/api/app-programs/${editing}`, {
-      method: editing === "new" ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form)
+      method: editing === "new" ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sending)
     }).catch(() => null);
     const body = response ? await response.json().catch(() => ({})) : {};
     setBusy(false);
     if (!response?.ok) return setMessage({ ok: false, text: body.error === "DAY" ? "أضيفي وجبة واحدة على الأقل." : nutritionError(body.error ?? "UNREACHABLE") });
-    setMessage({ ok: true, text: "حُفظ التفريط." });
+    setMessage({ ok: true, text: drafts.size ? `حُفظ التفريط، ومعه ${drafts.size === 1 ? "وجبة معدّلة" : `${drafts.size} وجبات معدّلة`}.` : "حُفظ التفريط." });
     setEditing(null);
     setForm(BLANK);
+    setDrafts(new Map());
+    setShareChoice(new Map());
     router.refresh();
   }
+
+  /** الوجبة كما هي بالمكتبة، بصيغة قابلة للتعديل. البديل بلا كمية بيضل «تلقائي». */
+  const toSlotForms = (d: Detail): SlotForm[] => d.template.slots.map((s) => ({
+    slot_type: s.slot_type, food_id: s.food_id, portion_id: s.portion_id, qty: String(s.qty),
+    alternatives: s.alternatives.map((a) => ({ food_id: a.food_id, portion_id: a.portion_id, qty: a.qty_manual ? String(a.qty) : "" }))
+  }));
+
+  const slotsOf = (id: string): SlotForm[] | null => {
+    const draft = drafts.get(id);
+    if (draft) return draft;
+    const d = details.get(id);
+    return d && d !== "error" ? toSlotForms(d) : null;
+  };
+
+  /** تعديل وجبة: أول لمسة بتنسخ الأصل لمسودّة، وبعدها كل تعديل عليها. */
+  function editMeal(id: string, next: (slots: SlotForm[]) => SlotForm[]) {
+    const base = slotsOf(id);
+    if (!base) return;
+    setDrafts((all) => new Map(all).set(id, next(base)));
+    setMessage(null);
+  }
+
+  /**
+   * مجاميع الوجبة: من المسودّة إذا انتعدّلت، وإلا من المكتبة.
+   *
+   * 🔑 بلا هيك «ضلّ كم» بيضل على الأرقام القديمة وهي عم تعدّل — يعني
+   * المؤشر بيكذب بالضبط باللحظة اللي بتحتاجه فيها.
+   */
+  const totalsOf = (id: string): Values | undefined => {
+    const draft = drafts.get(id);
+    const d = details.get(id);
+    if (draft && d && d !== "error") return mealTotals(draft, d.foods);
+    return byId.get(id)?.totals;
+  };
+
+  /**
+   * مين كمان بيستعمل هاي الوجبة.
+   *
+   * 🔴 **وقائمة التفريطات بترجّع وجبات اليوم الأول وبس** (`firstDayMealTemplateIds`)
+   * — فتفريط قديم بأيام ممكن يستعملها بيوم تالت وما نشوفها. لهيك وجود أي
+   * تفريط بأيام معناه «ما منقدر نجزم»، والسؤال بينسأل بأي حال.
+   */
+  const sharing = (id: string) => mealSharedBy(programs, editing === "new" ? null : editing, id);
 
   const mealRows = (d: Detail): MealRow[] => d.template.slots.map((s, i) => {
     const food = d.foods.get(s.food_id);
@@ -119,7 +221,32 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
     };
   });
 
-  const known = ids.map((id) => byId.get(id)?.totals);
+  /** نفس جدول الوجبة، بس الكمية والحصة حقول — التعديل بمحلّه بلا ما تطلع من التفريط. */
+  const editRows = (id: string, d: Detail, slots: SlotForm[]): MealRow[] => slots.map((slot, i) => {
+    const food = d.foods.get(slot.food_id);
+    const set = (patch: Partial<SlotForm>) => editMeal(id, (all) => all.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+    return {
+      key: `e${i}`,
+      name: food?.name.ar ?? "صنف غير موجود",
+      qty: <input aria-label="الكمية" inputMode="decimal" onChange={(e) => set({ qty: e.target.value })} value={slot.qty} />,
+      portion: food ? (
+        <select aria-label="الحصة" onChange={(e) => set({ portion_id: e.target.value })} value={slot.portion_id}>
+          {food.portions.map((p) => <option key={p.id} value={p.id}>{p.label.ar} ({p.grams} غ)</option>)}
+        </select>
+      ) : "—",
+      slotType: slot.slot_type as SlotType,
+      values: rowValues(food, slot.portion_id, slot.qty),
+      actions: <button className="crmBtn quiet" onClick={() => editMeal(id, (all) => all.filter((_, n) => n !== i))} type="button">حذف</button>,
+      alternatives: slot.alternatives.map((a, n) => {
+        const af = d.foods.get(a.food_id);
+        const ap = af?.portions.find((p) => p.id === a.portion_id);
+        // البدائل بتتعدّل من «الوجبات» — هون بتنعرض عشان ما تنتنسى إنها موجودة.
+        return { key: `e${i}a${n}`, name: af?.name.ar ?? "صنف غير موجود", qty: a.qty === "" ? "" : a.qty, auto: a.qty === "", portion: ap ? `${ap.label.ar} (${ap.grams} غ)` : "—", values: a.qty === "" ? null : rowValues(af, a.portion_id, a.qty) };
+      })
+    };
+  });
+
+  const known = ids.map((id) => totalsOf(id));
   const dayTotal = known.every(Boolean) ? sumValues(known) : null;
   /**
    * المجموع **بعد كل وجبة** بالترتيب — «قد إيش وصلنا» وهي عم تبني.
@@ -137,6 +264,11 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
     if (n !== null && n > 0) goals[k] = n;
   }
   const legacyWeighIn = form.weigh_in_every === undefined && form.weigh_in;
+  /** وجبات انتعدّلت وهي مستعملة بغير هاد التفريط — هاي اللي بدها قرار قبل الحفظ. */
+  const dirtyShared = [...drafts.keys()]
+    .filter((id) => ids.includes(id))
+    .map((id) => ({ id, name: byId.get(id)?.name.ar ?? "وجبة", ...sharing(id) }))
+    .filter((m) => m.shared);
 
   return (
     <>
@@ -215,13 +347,19 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
               const t = byId.get(id);
               const isOpen = openMeals.has(i);
               const d = details.get(id);
+              const live = totalsOf(id);
+              const edited = drafts.has(id);
+              const slots = d && d !== "error" ? slotsOf(id) : null;
               return (
                 <div key={`${id}-${i}`} style={{ display: "grid", gap: 8, padding: 10, border: "1.5px solid var(--line)", borderRadius: 14 }}>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <button aria-expanded={isOpen} className="crmBtn quiet" onClick={() => void toggle(i, id)} type="button">{isOpen ? "▾" : "▸"}</button>
-                    <strong style={{ flex: 1, minWidth: 140 }}>{t?.name.ar ?? "وجبة غير موجودة"}{t?.default_time && <span className="crmRowDetail"> · <bdi dir="ltr">{t.default_time}</bdi></span>}</strong>
+                    <strong style={{ flex: 1, minWidth: 140 }}>
+                      {t?.name.ar ?? "وجبة غير موجودة"}{t?.default_time && <span className="crmRowDetail"> · <bdi dir="ltr">{t.default_time}</bdi></span>}
+                      {edited && <span className="crmPill" style={{ marginInlineStart: 8 }}>معدّلة — بتنحفظ مع التفريط</span>}
+                    </strong>
                     <span className="crmRowDetail">
-                      سعرات {dash(t?.totals?.kcal)} · بروتين {dash(t?.totals?.protein)} · نشويات {dash(t?.totals?.carb)} · دهون {dash(t?.totals?.fat)}
+                      سعرات {dash(live?.kcal)} · بروتين {dash(live?.protein)} · نشويات {dash(live?.carb)} · دهون {dash(live?.fat)}
                       {running[i] !== null && !form.teen_mode && (
                         <>
                           {" · "}
@@ -249,7 +387,24 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                     )}
                     <Link className="crmBtn quiet" href="/new/app/templates">فتح الوجبة</Link>
                   </div>
-                  {isOpen && (d === undefined ? <p className="crmRowDetail">لحظة…</p> : d === "error" ? <p className="crmEmpty">{nutritionError("UNREACHABLE")}</p> : <MealTable rows={mealRows(d)} empty="وجبة بلا أصناف." />)}
+                  {isOpen && (d === undefined ? <p className="crmRowDetail">لحظة…</p> : d === "error" ? <p className="crmEmpty">{nutritionError("UNREACHABLE")}</p> : (
+                    <>
+                      <MealTable rows={canEdit && slots ? editRows(id, d, slots) : mealRows(d)} empty="وجبة بلا أصناف." />
+                      {canEdit && (
+                        adding === id ? (
+                          <FoodPicker label={`صنف جديد لـ${t?.name.ar ?? "الوجبة"}`} onPick={(food) => {
+                            // الصنف الجديد بينضاف للمسودّة وبينحفظ مع التفريط — زي أي تعديل هون.
+                            d.foods.set(food.id, food);
+                            editMeal(id, (all) => [...all, { slot_type: "protein", food_id: food.id, portion_id: food.portions[0]?.id ?? "", qty: "1", alternatives: [] }]);
+                            setAdding(null);
+                          }} />
+                        ) : (
+                          <button className="crmBtn quiet" onClick={() => setAdding(id)} style={{ justifySelf: "start" }} type="button">+ صنف</button>
+                        )
+                      )}
+                      {canEdit && <p className="crmRowDetail">الكمية والحصة بتتعدّلوا هون · البدائل بتتعدّل من <Link href="/new/app/templates">الوجبات</Link>.</p>}
+                    </>
+                  ))}
                 </div>
               );
             })}
@@ -264,10 +419,31 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                 {q.trim() && results.length === 0 && <p className="crmRowDetail">لا نتائج.</p>}
               </div>
             )}
+            {canEdit && dirtyShared.length > 0 && (
+              <div className="crmCard" data-tone="clay" style={{ padding: 12, display: "grid", gap: 12 }}>
+                <strong>وجبات عدّلتيها ومستعملة بغير هاد التفريط — شو منعمل فيهن؟</strong>
+                {dirtyShared.map((m) => (
+                  <div key={m.id} style={{ display: "grid", gap: 4 }}>
+                    <span>
+                      <strong>{m.name}</strong> — {m.others.length > 0 ? <>مستعملة كمان بـ<bdi>{m.others.join("، ")}</bdi></> : "ما منقدر نجزم: في تفريط بأيام والقائمة بتعرض وجبات اليوم الأول وبس"}
+                    </span>
+                    <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input checked={(shareChoice.get(m.id) ?? "copy") === "copy"} name={`share-${m.id}`} onChange={() => setShareChoice((all) => new Map(all).set(m.id, "copy"))} type="radio" />
+                      <span>نسخة لهاد التفريط بس — التفريطات التانية ما بتتغيّر</span>
+                    </label>
+                    <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <input checked={shareChoice.get(m.id) === "all"} name={`share-${m.id}`} onChange={() => setShareChoice((all) => new Map(all).set(m.id, "all"))} type="radio" />
+                      <span>عدّلي الوجبة نفسها — بتتغيّر بكل تفريط بيستعملها</span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {canEdit && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button className="crmBtn primary" disabled={busy || (hadDays > 1 && !confirmed)} onClick={() => void save()} type="button">{busy ? "لحظة…" : "احفظي التفريط"}</button>
-                <button className="crmBtn quiet" onClick={() => { setEditing(null); setMessage(null); }} type="button">إلغاء</button>
+                <button className="crmBtn quiet" onClick={() => { setEditing(null); setMessage(null); setDrafts(new Map()); setShareChoice(new Map()); setAdding(null); }} type="button">إلغاء</button>
               </div>
             )}
             {!canEdit && <button className="crmBtn quiet" onClick={() => setEditing(null)} style={{ justifySelf: "start" }} type="button">إغلاق</button>}

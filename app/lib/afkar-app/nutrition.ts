@@ -124,6 +124,26 @@ export function weighInDays(every: number, length: number): number[] {
   return days;
 }
 
+/**
+ * مين كمان بيستعمل هاي الوجبة، عشان تعديلها من جوّا تفريط ما يغيّر تفريط تاني بالصمت.
+ *
+ * 🔴 **قائمة التفريطات بترجّع وجبات اليوم الأول وبس** (`firstDayMealTemplateIds`
+ * بالتطبيق) — فتفريط قديم **بأيام** ممكن يستعمل الوجبة بيوم تالت وإحنا ما
+ * منشوفها. لهيك وجود أي تفريط بأيام معناه `unsure`: ما منجزم إنها مش مشتركة،
+ * فبينسأل. «ما منعرف» بتنعامل متل «مشتركة» — الغلط هون بيكتب على تفريط
+ * ما حدا فتحه.
+ */
+export function mealSharedBy(
+  programs: Array<{ id: string; name: string; cycle_days?: number; meal_template_ids?: string[] }>,
+  currentProgramId: string | null,
+  mealId: string
+) {
+  const rest = programs.filter((p) => p.id !== currentProgramId);
+  const others = rest.filter((p) => (p.meal_template_ids ?? []).includes(mealId)).map((p) => p.name);
+  const unsure = rest.some((p) => (p.cycle_days ?? 1) > 1);
+  return { others, unsure, shared: others.length > 0 || unsure };
+}
+
 export type GoalsForm = { kcal: string; protein: string; carb: string; fat: string };
 const GOAL_MAX: Record<keyof Goals, number> = { kcal: 6000, protein: 400, carb: 800, fat: 300 };
 
