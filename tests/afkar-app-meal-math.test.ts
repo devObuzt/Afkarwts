@@ -44,3 +44,27 @@ test("weigh-in every 7 days over 90 is 13 days from day 1; only an even spacing 
   assert.equal(weighInEvery([], 90), null);
   assert.equal(weighInEvery([0], 90), null);
 });
+
+const v = (kcal: number) => ({ kcal, protein: 0, carb: 0, fat: 0 });
+
+test("ما ضلّ للهدف: الناقص موجب، والزيادة بتبيّن زيادة والشريط بيوقف على 100", async () => {
+  const { gapTo } = await import("@/app/lib/afkar-app/meal-math");
+  // المثال اللي طلبه وسام: هدف 1800 وفطور 300 → ضلّ 1500.
+  assert.deepEqual(gapTo(300, 1800), { left: 1500, over: false, share: (300 / 1800) * 100 });
+  assert.deepEqual(gapTo(1800, 1800), { left: 0, over: false, share: 100 });
+  // فوق الهدف: شريط مقصوص على 100 — بلاها الزيادة بتقرا «أحسن».
+  assert.deepEqual(gapTo(2000, 1800), { left: -200, over: true, share: 100 });
+  // كسور البروتين ما بتطلع 0.30000000000000004.
+  assert.equal(gapTo(119.7, 120).left, 0.3);
+  // بلا هدف ما في نسبة تنحسب — وما بتنقسم على صفر.
+  assert.equal(gapTo(500, 0).share, 0);
+});
+
+test("المجموع بعد كل وجبة بيتراكم، وأول وجبة مجهولة بتقطع العدّ عن اللي بعدها", async () => {
+  const { runningKcal } = await import("@/app/lib/afkar-app/meal-math");
+  assert.deepEqual(runningKcal([v(300), v(600), v(450)]), [300, 900, 1350]);
+  assert.deepEqual(runningKcal([]), []);
+  // 🔴 وجبة بلا مجاميع: اللي بعدها `null` — مش رقم ناقص بيقرا «ضلّ أكتر».
+  assert.deepEqual(runningKcal([v(300), undefined, v(450)]), [300, null, null]);
+  assert.deepEqual(runningKcal([null, v(450)]), [null, null]);
+});

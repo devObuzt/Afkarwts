@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppProgram } from "@/app/lib/afkar-app/person";
 import { nutritionError, parseAmount, type AppFood, type AppProgramFull, type AppTemplate, type AppTemplateRow, type Goals, type ProgramForm } from "@/app/lib/afkar-app/nutrition";
-import { rowValues, sumValues, weighInEvery } from "@/app/lib/afkar-app/meal-math";
+import { rowValues, runningKcal, sumValues, weighInEvery } from "@/app/lib/afkar-app/meal-math";
 import { MacroSummary } from "../MacroSummary";
 import { MealTable, type MealRow } from "../MealTable";
 
@@ -121,6 +121,16 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
 
   const known = ids.map((id) => byId.get(id)?.totals);
   const dayTotal = known.every(Boolean) ? sumValues(known) : null;
+  /**
+   * المجموع **بعد كل وجبة** بالترتيب — «قد إيش وصلنا» وهي عم تبني.
+   *
+   * 🔑 وسام: «نساعدها بالمؤشر لما عم تبني وجبات قد إيش وصلت كل مرة».
+   * المجموع الكلي فوق بيقول الآخر؛ هاد بيقول **كل خطوة**، فبتعرف أي وجبة
+   * أكلت المجال قبل ما تخلّص وترجع تفتّش.
+   *
+   * وأول وجبة مجهولة المجاميع بتقطع العدّ: مجموع بينحسب وفيها ناقص بيكذب.
+   */
+  const running = runningKcal(known);
   const goals: Goals = {};
   for (const k of ["kcal", "protein", "carb", "fat"] as const) {
     const n = parseAmount(form.goals[k]);
@@ -191,6 +201,14 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
             {!form.teen_mode && legacyWeighIn && <p className="crmRowDetail">أيام وزن مخصّصة: <bdi dir="ltr">{form.weigh_in}</bdi> — اكتبي «كل X» لتبديلها.</p>}
             <label className="crmField"><span>رسالة ثابتة للمنتسبة (اختياري)</span><input disabled={!canEdit} maxLength={200} onChange={(e) => setForm({ ...form, days: [{ ...form.days[0]!, content: e.target.value }] })} value={form.days[0]?.content ?? ""} /></label>
 
+            {/* 🔑 **المجموع فوق الوجبات مش تحتها.** هي بتبني من فوق لتحت،
+                فالرقم اللي بيقرّر «بدي أزيد ولا أنقّص» لازم يكون بوجهها وهي
+                بتضيف — مش تحت آخر وجبة لتوصله بعد ما تخلص.
+                (ثبّتناه بـ`sticky`؟ لأ — `.crmCard` عليها `overflow: hidden`
+                فالتثبيت بينمسك جوّا الكرت وما بيعمل إشي؛ وبدالها كل وجبة
+                بتحمل «بعدها كم صار».) */}
+            {dayTotal ? <MacroSummary goals={form.teen_mode ? null : goals} title="مجموع اليوم" totals={dayTotal} /> : <p className="crmRowDetail">مجموع اليوم غير متوفّر الآن.</p>}
+
             <strong>الوجبات</strong>
             {ids.length === 0 && <p className="crmEmpty">لا وجبات بالتفريط بعد.</p>}
             {ids.map((id, i) => {
@@ -202,7 +220,26 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <button aria-expanded={isOpen} className="crmBtn quiet" onClick={() => void toggle(i, id)} type="button">{isOpen ? "▾" : "▸"}</button>
                     <strong style={{ flex: 1, minWidth: 140 }}>{t?.name.ar ?? "وجبة غير موجودة"}{t?.default_time && <span className="crmRowDetail"> · <bdi dir="ltr">{t.default_time}</bdi></span>}</strong>
-                    <span className="crmRowDetail">سعرات {dash(t?.totals?.kcal)} · بروتين {dash(t?.totals?.protein)} · نشويات {dash(t?.totals?.carb)} · دهون {dash(t?.totals?.fat)}</span>
+                    <span className="crmRowDetail">
+                      سعرات {dash(t?.totals?.kcal)} · بروتين {dash(t?.totals?.protein)} · نشويات {dash(t?.totals?.carb)} · دهون {dash(t?.totals?.fat)}
+                      {running[i] !== null && !form.teen_mode && (
+                        <>
+                          {" · "}
+                          <strong>
+                            بعدها <bdi dir="ltr">{running[i]}</bdi>
+                            {goals.kcal ? <> من <bdi dir="ltr">{goals.kcal}</bdi></> : null}
+                          </strong>
+                          {goals.kcal ? (
+                            <span data-over={running[i]! > goals.kcal || undefined} className="crmMacroGap">
+                              {" · "}
+                              {running[i]! > goals.kcal
+                                ? <>زيادة <bdi dir="ltr">{running[i]! - goals.kcal}</bdi></>
+                                : <>ضلّ <bdi dir="ltr">{goals.kcal - running[i]!}</bdi></>}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </span>
                     {canEdit && (
                       <span style={{ display: "inline-flex", gap: 4 }}>
                         <button aria-label="لفوق" className="crmBtn quiet" disabled={i === 0} onClick={() => setIds(ids.map((x, n) => (n === i - 1 ? id : n === i ? ids[i - 1]! : x)))} type="button">↑</button>
@@ -227,8 +264,6 @@ export function ProgramEditor({ programs, templates, canEdit }: { programs: AppP
                 {q.trim() && results.length === 0 && <p className="crmRowDetail">لا نتائج.</p>}
               </div>
             )}
-            {dayTotal ? <MacroSummary goals={form.teen_mode ? null : goals} title="مجموع اليوم" totals={dayTotal} /> : <p className="crmRowDetail">مجموع اليوم غير متوفّر الآن.</p>}
-
             {canEdit && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button className="crmBtn primary" disabled={busy || (hadDays > 1 && !confirmed)} onClick={() => void save()} type="button">{busy ? "لحظة…" : "احفظي التفريط"}</button>

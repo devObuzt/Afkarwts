@@ -33,6 +33,36 @@ export function mealTotals(rows: Array<{ food_id: string; portion_id: string; qt
   return sumValues(rows.map((r) => rowValues(foods.get(r.food_id), r.portion_id, r.qty)));
 }
 
+/**
+ * ما ضلّ للهدف: `left` موجب يعني ناقص وسالب يعني زيادة، و`share` نسبة
+ * الشريط **مقصوصة على 100** — تجاوز الهدف بيبيّن بلون مش بشريط أطول.
+ *
+ * بيتقرّب لمنزلة وحدة زي باقي الحساب هون، عشان «ضلّ 0.30000000000000004».
+ */
+export function gapTo(value: number, goal: number) {
+  const left = Math.round((goal - value) * 10) / 10;
+  return { left, over: left < 0, share: goal > 0 ? Math.max(0, Math.min(100, (value / goal) * 100)) : 0 };
+}
+
+/**
+ * المجموع بعد كل وجبة بالترتيب — «قد إيش وصلنا» وهي عم تبني التفريط.
+ *
+ * 🔴 **أول وجبة مجاميعها مش معروفة بتقطع العدّ** (كل اللي بعدها `null`):
+ * رقم بينحسب وفيه وجبة ناقصة بيقرا أقلّ من الحقيقة، وعلى أساسه بتزيد
+ * أكل — وهاد أسوأ من «مش متوفّر».
+ */
+export function runningKcal(list: Array<Values | null | undefined>): Array<number | null> {
+  const out: Array<number | null> = [];
+  let run = 0;
+  let lost = false;
+  for (const v of list) {
+    if (!v) lost = true;
+    run += v?.kcal ?? 0;
+    out.push(lost ? null : Math.round(run));
+  }
+  return out;
+}
+
 /** Share of calories from each macro (×4 · ×4 · ×9) as whole percents adding to 100; null with nothing to split. */
 export function macroSplit(v: Values): { protein: number; carb: number; fat: number } | null {
   const parts = { protein: v.protein * 4, carb: v.carb * 4, fat: v.fat * 9 };
